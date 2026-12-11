@@ -269,13 +269,12 @@ project.mixer.dj_filter_type = 1
 project.mixer.limiter_attack = 0x20    # firmware 6.0+
 project.mixer.ott_level = 0x80          # firmware 6.2+
 
-# Analog input is stereo by default (analog_mode = 0xFF). Set anything else
-# to switch to dual-mono and address each side independently:
-if project.mixer.is_analog_stereo:
-    project.mixer.analog_l_volume = 0xC0
-else:
-    project.mixer.analog_l_volume = 0xC0
-    project.mixer.analog_r_volume = 0xC0  # really analog_mode used as right-volume byte
+# Analog input is stereo by default (analog_mode = 0xFF), using the
+# analog_l_* fields only. Any other analog_mode value switches to dual mono,
+# and that byte is then the right channel's volume:
+project.mixer.analog_l_volume = 0xC0
+project.mixer.analog_mode = 0xA0          # dual mono, right volume 0xA0
+project.mixer.analog_r_reverb_send = 0x40
 
 # Effects — chorus / delay / reverb knobs + v6.2 shimmer & OTT shaping
 project.effects.chorus_mod_depth = 0x40
@@ -304,7 +303,7 @@ project.midi.track_input_instruments[0] = 8     # ...fires instrument slot 8
 # Musical key (used by SCG / scale-global FX) — top-level on M8Project
 # because its byte sits at file offset 187, separate from the contiguous
 # metadata block.
-project.key = 7  # G major
+project.key = 7  # root note G (C = 0)
 ```
 
 ## Cross-project remapping
@@ -437,7 +436,7 @@ M8's byte-0 origin is C1, so middle C = 36.
 ```python
 # Chain multiple samples into one sliced WAV
 from m8.tools.chain_builder import ChainBuilder
-builder = ChainBuilder(sample_duration_ms=500, fade_ms=5, target_frame_rate=44100)
+builder = ChainBuilder(slice_duration_ms=500, fade_ms=5, frame_rate=44100)
 wav_data, slice_mapping = builder.build_chain(["kick.wav", "snare.wav", "hat.wav"])
 
 # Add slice points to an existing WAV
@@ -459,7 +458,9 @@ Runnable scripts under `demos/` produce `.m8s` files in `tmp/demos/`. Each demo 
 | `demos/acid_909_midi.py` | MIDIOut drum kit (multi-channel) |
 | `demos/euclid_sampler.py` | Bjorklund Euclidean rhythms |
 | `demos/chords_synth.py` | Macrosynth + modulators + 3-voice polyphony |
+| `demos/hypersynth_chords.py` | HyperSynth chord matrix + CRD chord switching |
 | `demos/remap_merge.py` | Cross-project remapper — merge two source projects into one |
+| `demos/normalise_song.py` | Renumbering schemes — compact, 10/20/30, 00/10/20 |
 
 Run a demo:
 
@@ -504,9 +505,10 @@ m8/
 │   ├── groove.py         # M8Groove / M8Grooves (32 timing curves)
 │   ├── scale.py          # M8Scale / M8Scales (16 microtonal tuning maps)
 │   ├── remapper.py       # Cross-project reference walker, allocator, applier
+│   ├── schemes.py        # Chain/phrase numbering schemes + normalise()
 │   ├── phrase.py         # M8Phrase / M8PhraseStep / M8Note
 │   ├── chain.py          # M8Chain / M8ChainStep
-│   ├── song.py           # M8SongMatrix (255 rows × 8 tracks)
+│   ├── song.py           # M8SongMatrix (256 rows × 8 tracks)
 │   ├── fx.py             # FX tuples + Sequence/Sampler/Mixer/Modulator FX enums
 │   ├── metadata.py       # M8Metadata
 │   ├── version.py        # M8Version + ordered comparison
