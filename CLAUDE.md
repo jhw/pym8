@@ -10,7 +10,7 @@ Python port of [m8-file-parser](https://github.com/Twinside/m8-file-parser) (Rus
 
 ## Architecture
 
-- **Core library:** `m8/api/` — `project.py` (top-level), `instrument.py` (base), `instrument_file.py` (`.m8i`), `instruments/` (one file per type), `modulator.py`, `phrase.py`, `chain.py`, `song.py`, `fx.py`, `version.py`, `fields.py`.
+- **Core library:** `m8/api/` — `project.py` (top-level), `instrument.py` (base), `instrument_file.py` (`.m8i`), `instruments/` (one file per type), `modulator.py`, `phrase.py`, `chain.py`, `song.py`, `fx.py`, `version.py`, `fields.py`, `remapper.py` (cross-project moves, `renumber`), `schemes.py` (chain/phrase numbering schemes built on `renumber`).
 - **Audio tools:** `m8/tools/` — `chain_builder.py` (sample-chain WAV processing), `wav_slicer.py` (slice-point metadata).
 - **Demos:** `demos/<flavor>.py` — flat, one file per demo, runnable scripts that produce `.m8s` files in `tmp/demos/<flavor>/`.
 - **Sync to device:** `tools/sync.py` — one CLI with `status` / `push` / `clean local` / `clean remote` subcommands.

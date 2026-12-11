@@ -1,0 +1,161 @@
+# m8/api/schemes.py
+"""Chain/phrase numbering schemes for a single project.
+
+A scheme decides where each chain and phrase should live; `normalise()`
+carries it out with `remapper.renumber()` (which rewrites every reference
+across the song) and then blanks the slots that were vacated.
+
+    from m8.api.schemes import column_scheme, compact_scheme, normalise
+
+    normalise(project, compact_scheme(project))            # 00, 01, 02, ...
+    normalise(project, column_scheme(project))             # 10/20/30
+    normalise(project, column_scheme(project, base=0x00))  # 00/10/20
+
+Shared rules:
+
+- The song matrix is walked column by column (track 1 top to bottom, then
+  track 2, ...); chains are numbered in order of first use, and phrases in
+  order of first use through those chains.
+- A chain (or phrase) used by more than one track stays a single slot,
+  owned by the first track to use it. Every reference follows it.
+- Chains and phrases with content that the song never reaches are kept,
+  not deleted: `compact_scheme` numbers them after the used ones,
+  `column_scheme` puts them in the highest free slots.
+- Instruments, tables and EQs are not renumbered.
+"""
+from m8.api.chain import CHAIN_COUNT, EMPTY_PHRASE, M8Chain
+from m8.api.phrase import PHRASE_COUNT, M8Phrase
+from m8.api.remapper import NoFreeSlotError, Remapping, renumber
+from m8.api.song import COL_COUNT, EMPTY_CHAIN
+
+BLOCK_SIZE = 0x10
+OVERFLOW_OFFSET = 0x80
+
+
+def _song_usage(project):
+    """Walk the song column by column.
+
+    Returns (chain_owner, phrase_owner, orphan_chains, orphan_phrases):
+    the owner dicts map slot -> owning column, in first-use order; the
+    orphan lists hold slots with content the song never reaches.
+    """
+    chain_owner = {}
+    for col in range(COL_COUNT):
+        for row in project.song:
+            chain = row[col]
+            if chain != EMPTY_CHAIN and chain not in chain_owner:
+                chain_owner[chain] = col
+
+    phrase_owner = {}
+    for chain, col in chain_owner.items():
+        for step in project.chains[chain]:
+            if step.phrase != EMPTY_PHRASE and step.phrase not in phrase_owner:
+                phrase_owner[step.phrase] = col
+
+    orphan_chains = [
+        i for i, chain in enumerate(project.chains)
+        if i not in chain_owner and not chain.is_empty()
+    ]
+
+    # Phrases reached only through orphan chains come first, in that
+    # order, then phrases nothing references at all.
+    orphan_phrases = []
+    for chain in orphan_chains:
+        for step in project.chains[chain]:
+            phrase = step.phrase
+            if phrase != EMPTY_PHRASE and phrase not in phrase_owner and phrase not in orphan_phrases:
+                orphan_phrases.append(phrase)
+    for i, phrase in enumerate(project.phrases):
+        if i not in phrase_owner and i not in orphan_phrases and not phrase.is_empty():
+            orphan_phrases.append(i)
+
+    return chain_owner, phrase_owner, orphan_chains, orphan_phrases
+
+
+def compact_scheme(project) -> Remapping:
+    """Number chains and phrases 00, 01, 02, ... with no gaps.
+
+    Song-used slots come first in first-use order, then unused slots that
+    still hold content.
+    """
+    chain_owner, phrase_owner, orphan_chains, orphan_phrases = _song_usage(project)
+    chains = list(chain_owner) + orphan_chains
+    phrases = list(phrase_owner) + orphan_phrases
+    return Remapping(
+        chains={src: dst for dst, src in enumerate(chains)},
+        phrases={src: dst for dst, src in enumerate(phrases)},
+    )
+
+
+def column_slots(col, base=0x10):
+    """The slots track `col` (0-based) owns under `column_scheme`.
+
+    Its primary block is `base + 0x10 * col`; its overflow block is that
+    plus 0x80, wrapping past 0xFF. Slot 0xFF is never used (it is the
+    empty chain/phrase marker), so the 0xF0 block holds only 15.
+    """
+    start = base + BLOCK_SIZE * col
+    slots = []
+    for block in (start, start + OVERFLOW_OFFSET):
+        for i in range(BLOCK_SIZE):
+            slot = (block + i) & 0xFF
+            if slot != EMPTY_CHAIN:
+                slots.append(slot)
+    return slots
+
+
+def _place(owner, orphans, base, capacity, kind):
+    by_col = {col: [] for col in range(COL_COUNT)}
+    for slot, col in owner.items():
+        by_col[col].append(slot)
+
+    mapping = {}
+    for col, sources in by_col.items():
+        targets = column_slots(col, base)
+        if len(sources) > len(targets):
+            raise NoFreeSlotError(
+                f"track {col + 1} uses {len(sources)} {kind}s; its blocks hold {len(targets)}"
+            )
+        mapping.update(zip(sources, targets))
+
+    taken = set(mapping.values())
+    free = [slot for slot in range(capacity - 1, -1, -1) if slot not in taken]
+    if len(orphans) > len(free):
+        raise NoFreeSlotError(f"no room for {len(orphans)} unused {kind}s")
+    mapping.update(zip(orphans, free))
+    return mapping
+
+
+def column_scheme(project, base=0x10) -> Remapping:
+    """Give each track its own block of chains and phrases.
+
+    With the default `base=0x10` (the "10/20/30" scheme) track 1 uses
+    0x10-0x1F, track 2 0x20-0x2F, ... track 8 0x80-0x8F. `base=0x00`
+    (the "00/10/20" scheme) shifts that down one block. A track that
+    needs more than 16 slots continues in the block 0x80 above its own
+    (0x10 -> 0x90, 0x80 -> 0x00); beyond that, `NoFreeSlotError`.
+
+    Chains and phrases with content that the song never reaches go in the
+    highest free slots.
+    """
+    if base % BLOCK_SIZE or not 0 <= base < 0x100:
+        raise ValueError(f"base must be a multiple of 0x10 below 0x100, got {base:#x}")
+    chain_owner, phrase_owner, orphan_chains, orphan_phrases = _song_usage(project)
+    return Remapping(
+        chains=_place(chain_owner, orphan_chains, base, CHAIN_COUNT, "chain"),
+        phrases=_place(phrase_owner, orphan_phrases, base, PHRASE_COUNT, "phrase"),
+    )
+
+
+def normalise(project, remap: Remapping) -> None:
+    """Move chains and phrases to where `remap` says, in place.
+
+    `renumber()` copies rather than moves; this also blanks every source
+    slot that nothing landed in. Schemes from this module map every chain
+    and phrase with content, so no data is lost.
+    """
+    renumber(project, remap)
+    for src in set(remap.chains) - set(remap.chains.values()):
+        project.chains[src] = M8Chain()
+    for src in set(remap.phrases) - set(remap.phrases.values()):
+        project.phrases[src] = M8Phrase()

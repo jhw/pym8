@@ -75,7 +75,7 @@ class Mappings:
 
     Each set holds *source-project* slot indices (0-based). To turn these
     into a destination remapping you'd allocate free slots in the
-    destination — that's what the next commit does.
+    destination — that is what `allocate()` does.
     """
 
     chains: set = field(default_factory=set)

@@ -1,49 +1,35 @@
 #!/usr/bin/env python3
-"""Demo: normalise a project's own chain/phrase/instrument numbering.
+"""Demo: renumber a project's chains and phrases to a tidy scheme.
 
-remapper.py's Remapper/apply() moves slots *between* two projects. This
-demo is the intra-project counterpart: reindex a single project's own
-chains/phrases/instruments to a tidy scheme, using renumber() (the
-same-project-safe primitive) plus the song matrix as the source of truth
-for what's actually in use.
+Builds a project whose chain/phrase numbering grew organically, then
+writes one copy per scheme from m8.api.schemes:
 
-The scheme here (one of many you could build on the same primitives):
-  - Each song column gets a dedicated 16-slot chain/phrase block:
-    column N's chains and phrases live at 16*N .. 16*N+15.
-  - Instruments compact into a single global pool starting at slot 0,
-    in first-referenced order (instruments aren't column-specific — the
-    same instrument could in principle appear in more than one column).
+  COMPACT.m8s   chains and phrases 00, 01, 02, ... in order of first use
+  COLS-10.m8s   track 1 at 0x10, track 2 at 0x20, ... (overflow +0x80)
+  COLS-00.m8s   the same, starting track 1 at 0x00
 
-Placement policy like this isn't something pym8 bakes into the library —
-build_column_scheme() below is demo code you'd adapt, not public API.
-`renumber()` is the only part of this that's a library guarantee (safe
-even if your own scheme happens to produce a cyclic remap).
+Instruments, tables and EQs keep their slots.
 
-Note on the M8 "0xFE = deliberately silent phrase" convention some
-device-authored files show in unused chain steps: this demo does not
-model it. It isn't documented in m8-file-parser's Rust reference (the
-authoritative source for pym8's binary layout — see CLAUDE.md), so
-there's nothing to verify it against; unused steps are left at the
-ordinary EMPTY_PHRASE (0xFF) pym8 already uses everywhere.
-
-Output: tmp/demos/normalise_song/NORMALISED.m8s
+Output: tmp/demos/normalise_song/
 """
 from pathlib import Path
 
-from m8.api.chain import M8Chain, M8ChainStep, EMPTY_PHRASE
-from m8.api.instrument import M8Instruments
+from m8.api.chain import M8ChainStep
 from m8.api.instruments.wavsynth import M8Wavsynth, M8WavShape
 from m8.api.modulator import M8AHDModulator
-from m8.api.phrase import M8Note, M8Phrase, M8PhraseStep, EMPTY_INSTRUMENT
+from m8.api.phrase import M8Note, M8PhraseStep
 from m8.api.project import M8Project
-from m8.api.remapper import Remapping, renumber
-from m8.api.song import EMPTY_CHAIN, COL_COUNT
+from m8.api.schemes import column_scheme, compact_scheme, normalise
 
 
-PROJECT_NAME = "NORMALISED"
 OUTPUT_DIR = Path("tmp/demos/normalise_song")
 BPM = 128
-SLOTS_PER_COLUMN = 16
+
+SCHEMES = {
+    "COMPACT": compact_scheme,
+    "COLS-10": lambda p: column_scheme(p, base=0x10),
+    "COLS-00": lambda p: column_scheme(p, base=0x00),
+}
 
 
 def build_messy_project():
@@ -124,136 +110,33 @@ def build_messy_project():
     return p
 
 
-def build_column_scheme(project, slots_per_column=SLOTS_PER_COLUMN):
-    """Compute a Remapping that reindexes each song column's chains and
-    phrases into a dedicated per-column block, and compacts every
-    referenced instrument into a global pool starting at 0.
-
-    Raises ValueError if a column references more chains/phrases than fit
-    in its block, or if the same chain/phrase is referenced by more than
-    one column (this scheme assumes each chain/phrase belongs to a single
-    column — a reasonable assumption for per-track patterns, not a rule
-    pym8 enforces generally).
-    """
-    chain_map = {}
-    phrase_map = {}
-    instrument_order = []
-    seen_instruments = set()
-
-    for col in range(COL_COUNT):
-        col_chains = []
-        for row in project.song:
-            ref = row[col]
-            if ref != EMPTY_CHAIN and ref not in col_chains:
-                col_chains.append(ref)
-
-        if len(col_chains) > slots_per_column:
-            raise ValueError(
-                f"column {col} references {len(col_chains)} chains, more "
-                f"than the {slots_per_column}-slot block allows"
-            )
-
-        base = col * slots_per_column
-        for i, src_chain in enumerate(col_chains):
-            if src_chain in chain_map:
-                raise ValueError(
-                    f"chain {src_chain} is referenced by more than one song "
-                    "column; this scheme assumes one column per chain"
-                )
-            chain_map[src_chain] = base + i
-
-        col_phrases = []
-        for src_chain in col_chains:
-            for step in project.chains[src_chain]:
-                if step.phrase != EMPTY_PHRASE and step.phrase not in col_phrases:
-                    col_phrases.append(step.phrase)
-
-        if len(col_phrases) > slots_per_column:
-            raise ValueError(
-                f"column {col} references {len(col_phrases)} phrases, more "
-                f"than the {slots_per_column}-slot block allows"
-            )
-
-        for i, src_phrase in enumerate(col_phrases):
-            if src_phrase in phrase_map:
-                raise ValueError(
-                    f"phrase {src_phrase} is referenced by more than one "
-                    "song column; this scheme assumes one column per phrase"
-                )
-            phrase_map[src_phrase] = base + i
-
-            for pstep in project.phrases[src_phrase]:
-                if pstep.instrument != EMPTY_INSTRUMENT and pstep.instrument not in seen_instruments:
-                    seen_instruments.add(pstep.instrument)
-                    instrument_order.append(pstep.instrument)
-
-    instrument_map = {src: i for i, src in enumerate(instrument_order)}
-    return Remapping(chains=chain_map, phrases=phrase_map, instruments=instrument_map)
-
-
-def clear_orphaned_sources(project, remap):
-    """Turn renumber()'s copy semantics into a clean move.
-
-    renumber() only writes declared destinations — a source slot that
-    isn't *also* a destination in the same kind's mapping keeps its old
-    content (see renumber()'s docstring). For a normalisation pass that's
-    exactly the case for every slot we moved away from, so explicitly
-    blank those out here rather than leaving duplicate ghost data behind.
-    """
-    chain_dsts = set(remap.chains.values())
-    for src in remap.chains:
-        if src not in chain_dsts:
-            project.chains[src] = M8Chain()
-
-    phrase_dsts = set(remap.phrases.values())
-    for src in remap.phrases:
-        if src not in phrase_dsts:
-            project.phrases[src] = M8Phrase()
-
-    instrument_dsts = set(remap.instruments.values())
-    blank_instruments = M8Instruments()
-    for src in remap.instruments:
-        if src not in instrument_dsts:
-            project.instruments[src] = blank_instruments[src]
+def describe(project):
+    for col, label in enumerate(("drums", "bass ", "lead ")):
+        chains = sorted({project.song[r][col] for r in range(8)})
+        phrases = sorted({s.phrase for c in chains for s in project.chains[c] if not s.is_empty()})
+        print(f"  track {col + 1} ({label}) chains {[f'{c:02X}' for c in chains]}"
+              f"  phrases {[f'{p:02X}' for p in phrases]}")
 
 
 def main():
-    print("Building a project with scattered slot numbering...")
-    project = build_messy_project()
-
-    print("\nBefore:")
-    print(f"  song col 0 (drums) -> chains {sorted({project.song[r][0] for r in range(8)})}")
-    print(f"  song col 1 (bass)  -> chains {sorted({project.song[r][1] for r in range(8)})}")
-    print(f"  song col 2 (lead)  -> chains {sorted({project.song[r][2] for r in range(8)})}")
-    print(f"  instruments used   -> {sorted(i for i, inst in enumerate(project.instruments) if project.instruments.is_concrete(i))}")
-
-    remap = build_column_scheme(project)
-    print("\nComputed scheme:")
-    print(f"  chains:      {dict(sorted(remap.chains.items()))}")
-    print(f"  phrases:     {dict(sorted(remap.phrases.items()))}")
-    print(f"  instruments: {dict(sorted(remap.instruments.items()))}")
-
-    renumber(project, remap)
-    clear_orphaned_sources(project, remap)
-    project.metadata.name = PROJECT_NAME
-
-    print("\nAfter:")
-    print(f"  song col 0 (drums) -> chains {sorted({project.song[r][0] for r in range(8)})}")
-    print(f"  song col 1 (bass)  -> chains {sorted({project.song[r][1] for r in range(8)})}")
-    print(f"  song col 2 (lead)  -> chains {sorted({project.song[r][2] for r in range(8)})}")
-    print(f"  instruments used   -> {sorted(i for i, inst in enumerate(project.instruments) if project.instruments.is_concrete(i))}")
-
-    problems = project.check_references()
-    print(f"\ncheck_references() after normalising: {len(problems)} problem(s)")
-    for p in problems:
-        print(f"  ! {p}")
+    print("Before:")
+    describe(build_messy_project())
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    out_path = OUTPUT_DIR / f"{PROJECT_NAME}.m8s"
-    project.write_to_file(str(out_path))
+    for name, scheme in SCHEMES.items():
+        project = build_messy_project()
+        normalise(project, scheme(project))
+        project.metadata.name = name
+        problems = project.check_references()
+        assert not problems, problems
 
-    print(f"\n✓ Wrote {out_path}")
-    print(f"  ship to your M8 with: python tools/sync.py push")
+        print(f"\n{name}:")
+        describe(project)
+        out_path = OUTPUT_DIR / f"{name}.m8s"
+        project.write_to_file(str(out_path))
+        print(f"  wrote {out_path}")
+
+    print("\nship to your M8 with: python tools/sync.py push")
 
 
 if __name__ == "__main__":

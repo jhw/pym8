@@ -353,6 +353,32 @@ dst.song[0][0] = remap.out_chain(3)
 See `demos/remap_merge.py` for a runnable example merging a drum kit and
 a bass line into a single project.
 
+## Renumbering schemes
+
+Tidy a project's own chain and phrase numbering. A scheme computes where
+everything should go; `normalise()` moves it there, rewriting every
+reference and blanking the vacated slots.
+
+```python
+from m8.api.schemes import column_scheme, compact_scheme, normalise
+
+normalise(project, compact_scheme(project))            # 00, 01, 02, ...
+normalise(project, column_scheme(project))             # track 1 at 10, track 2 at 20, ...
+normalise(project, column_scheme(project, base=0x00))  # track 1 at 00, track 2 at 10, ...
+```
+
+- Numbering follows first use, walking the song a track at a time.
+- In the column schemes a track that outgrows its 16 slots continues
+  0x80 higher (10 → 90, 20 → A0, 80 → 00); past that, `NoFreeSlotError`.
+- A chain or phrase shared between tracks stays one slot, in the first
+  track's block.
+- Chains and phrases with content that the song never reaches are kept
+  (after the used ones in `compact_scheme`, in the top free slots in
+  `column_scheme`).
+- Instruments, tables and EQs keep their slots.
+
+See `demos/normalise_song.py`.
+
 ## Validation
 
 `M8Project.validate()` checks structural invariants — section counts and
