@@ -5,7 +5,7 @@ from m8.api.instruments.wavsynth import M8Wavsynth
 from m8.api.phrase import M8Note, M8PhraseStep
 from m8.api.project import M8Project
 from m8.api.remapper import NoFreeSlotError
-from m8.api.schemes import column_scheme, column_slots, compact_scheme, normalise
+from m8.api.schemes import SILENT, column_scheme, column_slots, compact_scheme, normalise
 from m8.api.song import COL_COUNT, EMPTY_CHAIN
 
 
@@ -85,8 +85,9 @@ class TestColumnScheme(unittest.TestCase):
     def test_tens_from_10(self):
         remap = column_scheme(_messy())
         # Chain 45 is shared with track 3 but owned by track 1.
-        self.assertEqual(remap.chains, {90: 0x10, 45: 0x11, 61: 0x20, 200: 0xFE})
-        self.assertEqual(remap.phrases, {150: 0x10, 12: 0x11, 33: 0x20, 201: 0xFE, 7: 0xFD})
+        # Unused content goes to the top free slots, below the reserved FE.
+        self.assertEqual(remap.chains, {90: 0x10, 45: 0x11, 61: 0x20, 200: 0xFD})
+        self.assertEqual(remap.phrases, {150: 0x10, 12: 0x11, 33: 0x20, 201: 0xFD, 7: 0xFC})
 
     def test_tens_from_00(self):
         remap = column_scheme(_messy(), base=0x00)
@@ -106,9 +107,13 @@ class TestColumnScheme(unittest.TestCase):
         self.assertEqual(column_slots(7)[:2], [0x80, 0x81])
         self.assertEqual(column_slots(7)[16:18], [0x00, 0x01])
         self.assertEqual(column_slots(0, base=0x00)[16], 0x80)
-        # 0xF0 block skips 0xFF, the empty marker.
-        self.assertEqual(len(column_slots(7, base=0x00)), 31)
-        self.assertEqual(column_slots(7, base=0x00)[-1], 0xFE)
+        # 0xF0 block skips 0xFE (reserved) and 0xFF (empty): 16 + 14.
+        self.assertEqual(len(column_slots(7, base=0x00)), 30)
+        self.assertEqual(column_slots(7, base=0x00)[-1], 0xFD)
+        self.assertEqual(len(column_slots(6)), 30)
+        for col in range(COL_COUNT):
+            for base in (0x00, 0x10):
+                self.assertNotIn(SILENT, column_slots(col, base))
 
     def test_track_spills_into_overflow_block(self):
         p = M8Project.initialise()
@@ -133,6 +138,61 @@ class TestColumnScheme(unittest.TestCase):
         with self.assertRaises(ValueError):
             column_scheme(_messy(), base=0x08)
 
+
+
+def _track_with_chains(col, count):
+    p = M8Project.initialise()
+    for i in range(count):
+        _chain(p, i, 0)
+        p.song[i][col] = i
+    return p
+
+
+class TestSilentSlot(unittest.TestCase):
+    """0xFE is a deliberately silent chain / rest phrase in these schemes:
+    never moved, never a destination."""
+
+    def _with_silent(self):
+        p = _messy()
+        _phrase(p, SILENT, M8Note.A_4)       # content in phrase FE stays put
+        _chain(p, SILENT, SILENT)            # chain FE plays phrase FE
+        p.chains[90][2] = M8ChainStep(phrase=SILENT, transpose=0)
+        p.song[3][0] = SILENT
+        p.song[0][4] = SILENT
+        return p
+
+    def test_fe_survives_every_scheme(self):
+        for scheme in (compact_scheme, column_scheme, lambda p: column_scheme(p, base=0x00)):
+            p = self._with_silent()
+            fe_chain = bytes(p.chains[SILENT].write())
+            fe_phrase = bytes(p.phrases[SILENT].write())
+            before = _playback(p)
+            remap = scheme(p)
+            self.assertNotIn(SILENT, remap.chains)
+            self.assertNotIn(SILENT, remap.phrases)
+            self.assertNotIn(SILENT, remap.chains.values())
+            self.assertNotIn(SILENT, remap.phrases.values())
+            normalise(p, remap)
+            self.assertEqual(p.song[3][0], SILENT)
+            self.assertEqual(p.song[0][4], SILENT)
+            self.assertEqual(p.chains[remap.chains[90]][2].phrase, SILENT)
+            self.assertEqual(bytes(p.chains[SILENT].write()), fe_chain)
+            self.assertEqual(bytes(p.phrases[SILENT].write()), fe_phrase)
+            self.assertEqual(_playback(p), before)
+
+    def test_track_7_holds_30(self):
+        remap = column_scheme(_track_with_chains(6, 30))
+        self.assertEqual(remap.chains[29], 0xFD)
+        with self.assertRaises(NoFreeSlotError):
+            column_scheme(_track_with_chains(6, 31))
+
+    def test_compact_skips_fe(self):
+        p = M8Project.initialise()
+        for i in range(0xFE):
+            _chain(p, i, 0)
+        p.song[0][0] = SILENT
+        remap = compact_scheme(p)
+        self.assertEqual(remap.chains, {i: i for i in range(0xFE)})
 
 if __name__ == "__main__":
     unittest.main()

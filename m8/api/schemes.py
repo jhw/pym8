@@ -22,6 +22,11 @@ Shared rules:
   not deleted: `compact_scheme` numbers them after the used ones,
   `column_scheme` puts them in the highest free slots.
 - Instruments, tables and EQs are not renumbered.
+- Slot 0xFE (`SILENT`) is reserved: by convention chain FE is a
+  deliberately silent chain and phrase FE a rest. It is never moved and
+  never handed out, and song cells and chain steps holding FE keep it.
+  This is a convention of these schemes, not of the file format: the rest
+  of pym8 treats FE as an ordinary slot.
 """
 from m8.api.chain import CHAIN_COUNT, EMPTY_PHRASE, M8Chain
 from m8.api.phrase import PHRASE_COUNT, M8Phrase
@@ -30,6 +35,12 @@ from m8.api.song import COL_COUNT, EMPTY_CHAIN
 
 BLOCK_SIZE = 0x10
 OVERFLOW_OFFSET = 0x80
+
+#: Reserved chain/phrase slot: never renumbered, never a destination.
+SILENT = 0xFE
+
+# EMPTY_CHAIN and EMPTY_PHRASE are both 0xFF.
+_UNMOVABLE = frozenset({EMPTY_CHAIN, EMPTY_PHRASE, SILENT})
 
 
 def _song_usage(project):
@@ -43,18 +54,18 @@ def _song_usage(project):
     for col in range(COL_COUNT):
         for row in project.song:
             chain = row[col]
-            if chain != EMPTY_CHAIN and chain not in chain_owner:
+            if chain not in _UNMOVABLE and chain not in chain_owner:
                 chain_owner[chain] = col
 
     phrase_owner = {}
     for chain, col in chain_owner.items():
         for step in project.chains[chain]:
-            if step.phrase != EMPTY_PHRASE and step.phrase not in phrase_owner:
+            if step.phrase not in _UNMOVABLE and step.phrase not in phrase_owner:
                 phrase_owner[step.phrase] = col
 
     orphan_chains = [
         i for i, chain in enumerate(project.chains)
-        if i not in chain_owner and not chain.is_empty()
+        if i not in chain_owner and i not in _UNMOVABLE and not chain.is_empty()
     ]
 
     # Phrases reached only through orphan chains come first, in that
@@ -63,10 +74,10 @@ def _song_usage(project):
     for chain in orphan_chains:
         for step in project.chains[chain]:
             phrase = step.phrase
-            if phrase != EMPTY_PHRASE and phrase not in phrase_owner and phrase not in orphan_phrases:
+            if phrase not in _UNMOVABLE and phrase not in phrase_owner and phrase not in orphan_phrases:
                 orphan_phrases.append(phrase)
     for i, phrase in enumerate(project.phrases):
-        if i not in phrase_owner and i not in orphan_phrases and not phrase.is_empty():
+        if i not in phrase_owner and i not in orphan_phrases and i not in _UNMOVABLE and not phrase.is_empty():
             orphan_phrases.append(i)
 
     return chain_owner, phrase_owner, orphan_chains, orphan_phrases
@@ -76,14 +87,15 @@ def compact_scheme(project) -> Remapping:
     """Number chains and phrases 00, 01, 02, ... with no gaps.
 
     Song-used slots come first in first-use order, then unused slots that
-    still hold content.
+    still hold content. 0xFE is skipped (see `SILENT`).
     """
     chain_owner, phrase_owner, orphan_chains, orphan_phrases = _song_usage(project)
+    targets = [slot for slot in range(0x100) if slot not in _UNMOVABLE]
     chains = list(chain_owner) + orphan_chains
     phrases = list(phrase_owner) + orphan_phrases
     return Remapping(
-        chains={src: dst for dst, src in enumerate(chains)},
-        phrases={src: dst for dst, src in enumerate(phrases)},
+        chains=dict(zip(chains, targets)),
+        phrases=dict(zip(phrases, targets)),
     )
 
 
@@ -91,15 +103,15 @@ def column_slots(col, base=0x10):
     """The slots track `col` (0-based) owns under `column_scheme`.
 
     Its primary block is `base + 0x10 * col`; its overflow block is that
-    plus 0x80, wrapping past 0xFF. Slot 0xFF is never used (it is the
-    empty chain/phrase marker), so the 0xF0 block holds only 15.
+    plus 0x80, wrapping past 0xFF. Slots 0xFE (`SILENT`) and 0xFF (the
+    empty marker) are never used, so the 0xF0 block holds only 14.
     """
     start = base + BLOCK_SIZE * col
     slots = []
     for block in (start, start + OVERFLOW_OFFSET):
         for i in range(BLOCK_SIZE):
             slot = (block + i) & 0xFF
-            if slot != EMPTY_CHAIN:
+            if slot not in _UNMOVABLE:
                 slots.append(slot)
     return slots
 
@@ -119,7 +131,7 @@ def _place(owner, orphans, base, capacity, kind):
         mapping.update(zip(sources, targets))
 
     taken = set(mapping.values())
-    free = [slot for slot in range(capacity - 1, -1, -1) if slot not in taken]
+    free = [slot for slot in range(capacity - 1, -1, -1) if slot not in taken and slot not in _UNMOVABLE]
     if len(orphans) > len(free):
         raise NoFreeSlotError(f"no room for {len(orphans)} unused {kind}s")
     mapping.update(zip(orphans, free))

@@ -369,6 +369,10 @@ normalise(project, column_scheme(project, base=0x00))  # track 1 at 00, track 2 
 - Numbering follows first use, walking the song a track at a time.
 - In the column schemes a track that outgrows its 16 slots continues
   0x80 higher (10 → 90, 20 → A0, 80 → 00); past that, `NoFreeSlotError`.
+- Slot `FE` (`schemes.SILENT`) is reserved as the deliberately silent
+  chain / rest phrase: never moved, never handed out, and cells or steps
+  holding `FE` keep it. So the `F0` block has 14 slots and the track that
+  overflows into it tops out at 30. (Only the schemes treat `FE` this way.)
 - A chain or phrase shared between tracks stays one slot, in the first
   track's block.
 - Chains and phrases with content that the song never reaches are kept
