@@ -79,6 +79,8 @@ class M8MacroShape(IntEnum):
 class M8Macrosynth(M8Instrument):
     """Braids-based macro-oscillator synth."""
 
+    __slots__ = ()
+
     TYPE_ID = M8InstrumentType.MACROSYNTH
     MOD_DEST_ENUM_CLASS = M8MacrosynthModDest
 

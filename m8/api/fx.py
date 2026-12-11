@@ -308,6 +308,8 @@ class M8FXTuple(M8Record):
     M8SamplerFX, M8MixerFX, ...), so it's exposed as a raw int.
     """
 
+    __slots__ = ()
+
     BYTES = BLOCK_SIZE
 
     key   = ByteField(FX_KEY_OFFSET, default=EMPTY_KEY)

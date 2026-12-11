@@ -18,7 +18,7 @@ SONG_COL_COUNT = 8
 SONG_ROW_COUNT = 256
 
 # Constants
-from m8.api.fields import M8FixedList, repr_slots
+from m8.api.fields import M8FixedList, repr_slots, M8Strict
 
 EMPTY_CHAIN = 255
 
@@ -26,8 +26,10 @@ EMPTY_CHAIN = 255
 COL_COUNT = SONG_COL_COUNT
 ROW_COUNT = SONG_ROW_COUNT
 
-class M8SongRow:
+class M8SongRow(M8Strict):
     """Represents a single row in the M8 song grid with 8 columns of chain references."""
+
+    __slots__ = ('_data', 'bookmarks', 'row_bookmark')
 
     EMPTY_CHAIN = EMPTY_CHAIN
     

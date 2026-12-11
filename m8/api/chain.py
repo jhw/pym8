@@ -23,6 +23,8 @@ CHAIN_COUNT = CHAINS_COUNT
 class M8ChainStep(M8Record):
     """Represents a single step in an M8 chain that references a phrase with transposition."""
 
+    __slots__ = ()
+
     BYTES = STEP_BLOCK_SIZE
 
     phrase    = ByteField(PHRASE_OFFSET, default=EMPTY_PHRASE)

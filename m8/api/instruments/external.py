@@ -54,6 +54,8 @@ class M8ExternalModDest(IntEnum):
 class M8External(M8Instrument):
     """External-audio instrument with 4 MIDI CC slots (type 6)."""
 
+    __slots__ = ()
+
     TYPE_ID = M8InstrumentType.EXTERNAL
     MOD_DEST_ENUM_CLASS = M8ExternalModDest
 

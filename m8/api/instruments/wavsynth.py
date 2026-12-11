@@ -104,6 +104,8 @@ class M8WavShape(IntEnum):
 class M8Wavsynth(M8Instrument):
     """Wavetable synthesizer."""
 
+    __slots__ = ()
+
     TYPE_ID = M8InstrumentType.WAVSYNTH
     MOD_DEST_ENUM_CLASS = M8WavsynthModDest
 

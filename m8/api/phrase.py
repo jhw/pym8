@@ -59,6 +59,8 @@ class M8PhraseStep(M8Record):
     write time — the same pattern M8Instrument uses for `modulators`.
     """
 
+    __slots__ = ('fx',)
+
     BASE_BYTES = BASE_DATA_SIZE
 
     note       = ByteField(NOTE_OFFSET, default=EMPTY_NOTE, enum=M8Note)

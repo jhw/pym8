@@ -181,6 +181,8 @@ class TestIterFields(unittest.TestCase):
 
 
 class Rec(M8Record):
+    __slots__ = ()
+
     mode = ByteField(0, enum=Mode, default=Mode.A)
     level = ByteField(1, default=0x40)
     label = StringField(2, length=4, default="AB")
@@ -269,6 +271,17 @@ class TestM8FixedList(unittest.TestCase):
                 with self.assertRaises(TypeError):
                     op(fl)
                 self.assertEqual(list(fl), [1, 2, 3])
+
+class TestStrict(unittest.TestCase):
+    def test_subclass_without_slots_refused(self):
+        with self.assertRaises(TypeError):
+            class Loose(M8Record):
+                level = ByteField(0)
+
+    def test_unknown_attribute_rejected(self):
+        with self.assertRaises(AttributeError):
+            Rec().levle = 1
+
 
 if __name__ == "__main__":
     unittest.main()

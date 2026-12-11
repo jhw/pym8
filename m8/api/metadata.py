@@ -47,6 +47,8 @@ class M8Metadata(M8Record):
     the contiguous metadata block.
     """
 
+    __slots__ = ()
+
     BLOCK_SIZE = METADATA_BLOCK_SIZE
 
     directory = StringField(DIRECTORY_OFFSET, DIRECTORY_LENGTH, default=DEFAULT_DIRECTORY)

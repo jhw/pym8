@@ -1,6 +1,7 @@
 from m8.api import M8Block
 from m8.api.chain import M8Chains, CHAINS_OFFSET, EMPTY_PHRASE
 from m8.api.eq import M8Eqs, INSTRUMENT_EQ_COUNT, NO_EQ
+from m8.api.fields import M8Strict
 from m8.api.groove import M8Grooves
 from m8.api.instrument import M8Instruments, INSTRUMENTS_OFFSET
 from m8.api.instrument_file import M8InstrumentFile
@@ -71,8 +72,10 @@ OFFSETS = {
     "eqs": EQ_OFFSET,
 }
 
-class M8Project:
+class M8Project(M8Strict):
     """Top-level container for all M8 data, including metadata, instruments, chains, phrases, and song arrangement."""
+
+    __slots__ = ('data', 'version', 'metadata', 'midi', 'mixer', 'effects', 'grooves', 'song', 'chains', 'phrases', 'instruments', 'tables', 'midi_mappings', 'scales', 'eqs', 'key')
     
     def __init__(self):
         self.data = bytearray()

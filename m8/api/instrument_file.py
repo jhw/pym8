@@ -20,6 +20,7 @@ on read, which makes them read-only: writing one back would put typed
 modulators under a pre-3.0 version header.
 """
 
+from m8.api.fields import M8Strict
 from m8.api.eq import M8Eq, EQ_BYTES, NO_EQ
 from m8.api.instrument import BLOCK_SIZE, TYPE_OFFSET, _INSTRUMENT_REGISTRY
 from m8.api.modulator import M8Modulators
@@ -38,7 +39,7 @@ TYPED_MODULATORS_VERSION = (3, 0, 0)
 EQ_VERSION = (4, 0, 0)
 
 
-class M8InstrumentFile:
+class M8InstrumentFile(M8Strict):
     """An instrument plus the table and optional EQ exported alongside it.
 
     `table` is the instrument's own table (table slot N for instrument N in
@@ -46,6 +47,8 @@ class M8InstrumentFile:
     when it was exported, or None. Neither is wired into a project here —
     the caller decides which project slots they land in.
     """
+
+    __slots__ = ('version', 'instrument', 'table', 'eq')
 
     def __init__(self, instrument, table=None, eq=None, version=None):
         self.instrument = instrument

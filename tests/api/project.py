@@ -450,5 +450,28 @@ class TestCollectionsAreFixedSize(unittest.TestCase):
         self.assertEqual(q.write(), p.write())
         self.assertEqual(M8Project.read(p.write()).write(), p.write())
 
+class TestUnknownAttributesRejected(unittest.TestCase):
+    """A misspelt field used to become a plain attribute that never reached
+    the file (`mixer.analog_r_volume = 0xC0` did nothing)."""
+
+    def test_every_model_object_rejects_a_typo(self):
+        from m8.api.instruments.hypersynth import M8HyperSynth
+        p = M8Project.initialise()
+        p.instruments[0] = M8HyperSynth(name="H")
+        objects = [p, p.metadata, p.mixer, p.effects, p.midi, p.midi_mappings[0],
+                   p.song[0], p.chains[0][0], p.phrases[0][0], p.phrases[0][0].fx[0],
+                   p.tables[0][0], p.instruments[0], p.instruments[0].modulators[0],
+                   p.instruments[0].chords[0], p.grooves[0], p.scales[0], p.scales[0].notes[0],
+                   p.eqs[0], p.eqs[0].low, p.export_instrument(0)]
+        for obj in objects:
+            with self.subTest(type(obj).__name__):
+                with self.assertRaises(AttributeError):
+                    obj.not_a_field = 1
+
+    def test_mixer_typo(self):
+        with self.assertRaises(AttributeError):
+            M8Project.initialise().mixer.analog_r_volume = 0xC0
+
+
 if __name__ == "__main__":
     unittest.main()

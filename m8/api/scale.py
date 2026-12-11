@@ -20,7 +20,7 @@ The 12 notes index from C (note 0) to B (note 11).
 import struct
 
 from m8.api import _read_fixed_string, _write_fixed_string
-from m8.api.fields import M8FixedList, repr_value
+from m8.api.fields import M8FixedList, repr_value, M8Strict
 
 
 SCALE_BYTES = 46
@@ -38,7 +38,7 @@ RESERVED_LENGTH = 4
 NOTE_NAMES = ("C", "CS", "D", "DS", "E", "F", "FS", "G", "GS", "A", "AS", "B")
 
 
-class M8ScaleNote:
+class M8ScaleNote(M8Strict):
     """One note of a scale, as a live view into the scale's bytes.
 
     `enabled` is the note's bit in the scale's bitmap; `semitones` and
@@ -94,8 +94,10 @@ class M8ScaleNote:
         return f"M8ScaleNote({self.name}, enabled={self.enabled}, semitones={self.semitones}, cents={self.cents})"
 
 
-class M8Scale:
+class M8Scale(M8Strict):
     """One microtonal scale: 12 notes, each with enabled flag + offset."""
+
+    __slots__ = ('_data',)
 
     BYTES = SCALE_BYTES
     NOTE_COUNT = SCALE_NOTE_COUNT

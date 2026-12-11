@@ -41,7 +41,7 @@ Layout follows m8-file-parser/src/instruments/hypersynth.rs:
 
 from enum import IntEnum
 
-from m8.api.fields import ByteField, BytesField, M8FixedList
+from m8.api.fields import ByteField, BytesField, M8FixedList, M8Strict
 from m8.api.instrument import (
     M8FilterType,
     M8Instrument,
@@ -95,7 +95,7 @@ class M8HyperSynthShape(IntEnum):
     SINE_ORGAN = 0x0B
 
 
-class M8Chord:
+class M8Chord(M8Strict):
     """One row in a HyperSynth chord matrix.
 
     A chord is a bitmask (which of the 6 oscillators play) plus 6 semitone
@@ -204,6 +204,8 @@ class M8HyperSynthChords(M8FixedList):
 
 class M8HyperSynth(M8Instrument):
     """6-oscillator detuned-stack synth with a 16-slot chord matrix."""
+
+    __slots__ = ('chords',)
 
     TYPE_ID = M8InstrumentType.HYPERSYNTH
     MOD_DEST_ENUM_CLASS = M8HyperSynthModDest

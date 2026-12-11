@@ -52,6 +52,8 @@ class M8SamplerModDest(IntEnum):
 class M8Sampler(M8Instrument):
     """Sample playback instrument."""
 
+    __slots__ = ()
+
     TYPE_ID = M8InstrumentType.SAMPLER
     MOD_DEST_ENUM_CLASS = M8SamplerModDest
 

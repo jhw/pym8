@@ -47,6 +47,8 @@ class M8MIDIOutModDest(IntEnum):
 class M8MIDIOut(M8Instrument):
     """MIDI-output instrument with 10 customizable CC slots (type 3)."""
 
+    __slots__ = ()
+
     TYPE_ID = M8InstrumentType.MIDIOUT
     MOD_DEST_ENUM_CLASS = M8MIDIOutModDest
 

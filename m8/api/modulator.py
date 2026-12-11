@@ -12,7 +12,7 @@ in place — different types reinterpret bytes 2-5 differently.
 
 from enum import IntEnum
 
-from m8.api.fields import ByteField, M8FixedList, iter_fields, repr_value
+from m8.api.fields import ByteField, M8FixedList, iter_fields, repr_value, M8Strict
 
 
 MODULATOR_BLOCK_SIZE = 6
@@ -68,12 +68,14 @@ class M8LFOTriggerMode(IntEnum):
 _MODULATOR_REGISTRY = {}
 
 
-class M8Modulator:
+class M8Modulator(M8Strict):
     """Base modulator. Subclasses declare type-specific descriptor fields.
 
     Byte 0 carries the type (high nibble) and destination (low nibble); byte 1
     is the modulation amount. Bytes 2-5 are type-specific.
     """
+
+    __slots__ = ('_data',)
 
     MOD_TYPE = None  # subclasses override with a M8ModulatorType member
 
@@ -204,6 +206,8 @@ class M8Modulator:
 
 class M8AHDModulator(M8Modulator):
     """Attack/Hold/Decay envelope."""
+
+    __slots__ = ()
     MOD_TYPE = M8ModulatorType.AHD_ENVELOPE
     attack = ByteField(2)
     hold = ByteField(3)
@@ -212,6 +216,8 @@ class M8AHDModulator(M8Modulator):
 
 class M8ADSRModulator(M8Modulator):
     """Attack/Decay/Sustain/Release envelope."""
+
+    __slots__ = ()
     MOD_TYPE = M8ModulatorType.ADSR_ENVELOPE
     attack = ByteField(2)
     decay = ByteField(3)
@@ -221,6 +227,8 @@ class M8ADSRModulator(M8Modulator):
 
 class M8DrumModulator(M8Modulator):
     """Drum envelope (Peak/Body/Decay)."""
+
+    __slots__ = ()
     MOD_TYPE = M8ModulatorType.DRUM_ENVELOPE
     peak = ByteField(2)
     body = ByteField(3)
@@ -229,6 +237,8 @@ class M8DrumModulator(M8Modulator):
 
 class M8LFOModulator(M8Modulator):
     """Low-Frequency Oscillator."""
+
+    __slots__ = ()
     MOD_TYPE = M8ModulatorType.LFO
     shape = ByteField(2, enum=M8LFOShape)
     trigger_mode = ByteField(3, enum=M8LFOTriggerMode)
@@ -238,6 +248,8 @@ class M8LFOModulator(M8Modulator):
 
 class M8TrigModulator(M8Modulator):
     """Trigger envelope (Attack/Hold/Decay/Source)."""
+
+    __slots__ = ()
     MOD_TYPE = M8ModulatorType.TRIG_ENVELOPE
     attack = ByteField(2)
     hold = ByteField(3)
@@ -247,6 +259,8 @@ class M8TrigModulator(M8Modulator):
 
 class M8TrackingModulator(M8Modulator):
     """Tracking envelope (Source/LowValue/HighValue)."""
+
+    __slots__ = ()
     MOD_TYPE = M8ModulatorType.TRACKING_ENVELOPE
     src = ByteField(2)
     lval = ByteField(3)

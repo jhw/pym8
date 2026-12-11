@@ -44,6 +44,8 @@ class M8TableStep(M8Record):
     write time, as on M8PhraseStep.
     """
 
+    __slots__ = ('fx',)
+
     BYTES = TABLE_STEP_BYTES
     BASE_BYTES = 2
 

@@ -152,6 +152,8 @@ class M8FMOperatorModDest(IntEnum):
 class M8FMSynth(M8Instrument):
     """4-operator FM synthesizer."""
 
+    __slots__ = ()
+
     TYPE_ID = M8InstrumentType.FMSYNTH
     MOD_DEST_ENUM_CLASS = M8FMSynthModDest
 

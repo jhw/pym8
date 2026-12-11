@@ -29,6 +29,8 @@ MIDI_MAPPING_COUNT = 128
 class M8MidiMapping(M8Record):
     """One MIDI controller → M8 parameter mapping. 7 bytes."""
 
+    __slots__ = ()
+
     BYTES = MIDI_MAPPING_BYTES
 
     channel        = ByteField(0)

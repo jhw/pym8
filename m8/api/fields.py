@@ -339,13 +339,38 @@ class M8FixedList(list):
         list.__setitem__(self, index, value)
 
 
-class M8Record:
+class M8Strict:
+    """Base for model classes: attributes must be declared in `__slots__`.
+
+    Without slots a misspelt field (`mixer.analog_r_volume = 0xC0`) quietly
+    becomes a plain Python attribute that never reaches the file; with them
+    it raises AttributeError. Slots only protect a class if every class in
+    its hierarchy declares them, so a subclass without its own `__slots__`
+    is refused when it is defined. Fields and properties live on the class
+    and need no slot; only plain instance attributes (`_data`, sub-records
+    such as `modulators`) do.
+    """
+
+    __slots__ = ()
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "__slots__" not in vars(cls):
+            raise TypeError(
+                f"{cls.__name__} must declare __slots__ (use () if it adds no "
+                f"instance attributes) — see M8Strict"
+            )
+
+
+class M8Record(M8Strict):
     """Generic to_dict / from_dict / __repr__ for a descriptor-backed record.
 
     Every field declared on the class (and its bases) is included. Classes
     with structure beyond their descriptors (sub-records, properties)
     extend these rather than replacing them.
     """
+
+    __slots__ = ("_data",)
 
     def to_dict(self):
         return {name: fld.to_dict(self) for name, fld in iter_fields(type(self))}

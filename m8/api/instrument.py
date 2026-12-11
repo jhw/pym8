@@ -12,7 +12,7 @@ from enum import IntEnum
 
 from m8.api import M8Block
 from m8.api.eq import NO_EQ
-from m8.api.fields import ByteField, M8FixedList, StringField, iter_fields, repr_value
+from m8.api.fields import ByteField, M8FixedList, StringField, iter_fields, repr_value, M8Strict
 from m8.api.modulator import M8Modulators
 from m8.api.version import M8Version
 
@@ -69,13 +69,15 @@ class M8LimiterType(IntEnum):
 _INSTRUMENT_REGISTRY = {}
 
 
-class M8Instrument:
+class M8Instrument(M8Strict):
     """Base class for all M8 instrument types.
 
     Subclasses must set TYPE_ID and declare their parameter descriptors.
     The base class supplies `name` and `modulators` and handles read/write,
     clone, and dict (de)serialization generically.
     """
+
+    __slots__ = ('_data', 'version', 'modulators')
 
     TYPE_ID = None
     MOD_DEST_ENUM_CLASS = None

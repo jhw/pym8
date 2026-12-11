@@ -31,7 +31,7 @@ writes `NO_EQ` (0x80) for that.
 
 from enum import IntEnum
 
-from m8.api.fields import ByteField, M8FixedList, enum_or_int, iter_fields, repr_slots
+from m8.api.fields import ByteField, M8FixedList, enum_or_int, iter_fields, repr_slots, M8Strict
 
 
 EQ_BAND_BYTES = 6
@@ -65,7 +65,7 @@ class M8EqMode(IntEnum):
     RIGHT = 4
 
 
-class M8EqBand:
+class M8EqBand(M8Strict):
     """One band of a 3-band EQ. Six raw bytes; type and mode are packed.
 
     `eq_type` and `eq_mode` are properties that unpack `mode_byte` — set
@@ -74,6 +74,8 @@ class M8EqBand:
     state in some firmware versions; round-trip-faithful code goes through
     the raw byte).
     """
+
+    __slots__ = ('_data',)
 
     BYTES = EQ_BAND_BYTES
 
@@ -238,8 +240,10 @@ def _default_high_band():
     return band
 
 
-class M8Eq:
+class M8Eq(M8Strict):
     """3-band parametric EQ (18 bytes: low + mid + high)."""
+
+    __slots__ = ('low', 'mid', 'high')
 
     BYTES = EQ_BYTES
 

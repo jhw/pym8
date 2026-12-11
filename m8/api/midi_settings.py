@@ -26,6 +26,8 @@ class M8MidiSettings(M8Record):
     set 0 or 1.
     """
 
+    __slots__ = ()
+
     BYTES = MIDI_SETTINGS_BYTES
 
     receive_sync                     = ByteField(0)

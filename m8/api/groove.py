@@ -18,7 +18,7 @@ hands it to M8Grooves; each groove exposes it as `ppqn`.
 
 from enum import IntEnum
 
-from m8.api.fields import M8FixedList, enum_or_int, index_ranges, repr_value
+from m8.api.fields import M8FixedList, enum_or_int, index_ranges, repr_value, M8Strict
 
 GROOVE_STEPS = 16
 GROOVE_COUNT = 32
@@ -42,9 +42,11 @@ _PPQN_TICKS = {M8GroovePPQN.PPQN_24: 24, M8GroovePPQN.PPQN_48: 48,
                M8GroovePPQN.PPQN_96: 96, M8GroovePPQN.PPQN_192: 192}
 
 
-class M8Groove:
+class M8Groove(M8Strict):
     """One 16-step timing curve. Step values are timing offsets; 0xFF
     terminates the active portion of the pattern."""
+
+    __slots__ = ('_data', '_ppqn')
 
     BYTES = GROOVE_BYTES
     STEPS = GROOVE_STEPS

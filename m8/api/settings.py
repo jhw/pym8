@@ -28,6 +28,8 @@ class M8MixerSettings(M8Record):
     pym8 keeps it flat — same bytes, fewer wrappers.
     """
 
+    __slots__ = ()
+
     BYTES = 32
 
     master_volume       = ByteField(0)
@@ -116,6 +118,8 @@ class M8EffectsSettings(M8Record):
     semantics; pym8 just exposes the raw bytes and leaves interpretation
     to the caller (we target v6.0+ where all fields are present).
     """
+
+    __slots__ = ()
 
     BYTES = 26
 
