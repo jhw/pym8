@@ -1,18 +1,21 @@
 # m8/api/remapper.py
 """Cross-project reference walker and slot allocator.
 
-Commit 1 (this file's original scope): walker — given seed slot IDs in
-a source project, walk every reference field and FX-command-value
-reference to compute the *full* set of slots that depend on the
-selection. See `walk_dependencies` / `walk_song`.
+Three stages:
 
-Commit 2 (this section): allocator — given a `Mappings` (what to move)
-and a destination project, produce a `Remapping` that maps each source
-slot to a free destination slot. Find-next-free per kind with a "prefer
-same index" optimization. See `allocate`.
+- **Walk** — given seed slot IDs in a source project, follow every
+  reference field and FX-command-value reference to compute the *full* set
+  of slots the selection depends on. See `walk_dependencies` / `walk_song`.
+- **Allocate** — given a `Mappings` (what to move) and a destination
+  project, produce a `Remapping` that maps each source slot to a free
+  destination slot: find-next-free per kind, preferring the same index.
+  See `allocate`.
+- **Apply** — copy the mapped source slots into the destination with every
+  reference rewritten. See `apply`, and `Remapper` / `move_chains` for the
+  one-call wrappers.
 
-The actual byte rewriting (apply the remapping by copying source state
-into destination with refs rewritten) lives in a follow-up commit.
+Unlike the Rust crate, `allocate` never reuses a byte-identical instrument
+already in the destination (see docs/out-of-scope.md).
 
 `apply()` assumes `source` and `destination` are independent objects —
 it clones from `source` and writes into `destination` one slot at a time,

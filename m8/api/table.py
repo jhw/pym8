@@ -63,7 +63,7 @@ class M8TableStep(M8Record):
         return (
             self.transpose == DEFAULT_TRANSPOSE
             and self.velocity == EMPTY_VELOCITY
-            and all(tup.key == 0xFF for tup in self.fx)
+            and all(tup.is_empty() for tup in self.fx)
         )
 
     @classmethod

@@ -117,9 +117,8 @@ class M8Project:
         instance.data = bytearray(data)
         instance.version = M8Version.read(data[OFFSETS["version"]:])
 
-        # Sections that don't yet have firmware-conditional logic — read
-        # without threading version. Add the parameter on a per-section basis
-        # when implementing settings/EQ/etc. (see docs/planning/roadmap.md).
+        # Sections with no firmware-conditional layout are read without a
+        # version; pass one only to a section whose layout depends on it.
         instance.metadata = M8Metadata.read(data[OFFSETS["metadata"]:])
         instance.midi = M8MidiSettings.read(
             data[OFFSETS["midi"]:OFFSETS["midi"] + M8MidiSettings.BYTES],
@@ -253,7 +252,7 @@ class M8Project:
 
         template_filename = template_name if template_name.endswith('.m8s') else f"{template_name}.m8s"
 
-        # Strategy 1: Try importlib.resources (Python 3.7+, works with installed packages)
+        # Strategy 1: importlib.resources (works with installed packages)
         try:
             import importlib.resources
             with importlib.resources.path('m8.templates', template_filename) as template_path:

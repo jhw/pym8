@@ -22,10 +22,10 @@ conditional offsets and field sets. pym8 explicitly targets **v6.0+**:
   the packed transpose byte in v4.1, byte 62 in v5.0+); pym8 only reads
   byte 62
 
-The plumbing for broader firmware support exists in concept
-([plumbing.md](planning/plumbing.md) items 2 and 3 — version-aware OFFSETS,
-Reader/Writer cursor abstraction) but isn't built. Both are gated on a
-real consumer asking for older-firmware support.
+The plumbing for broader firmware support (version-aware OFFSETS, a
+Reader/Writer cursor abstraction — see "Bytearray slicing vs cursor reader"
+below) isn't built. Both wait on a real consumer asking for older-firmware
+support.
 
 **If revisited:** start with a version-aware OFFSETS selector
 (`def offsets(version): return V4_1_OFFSETS if version >= (4,1,0) else

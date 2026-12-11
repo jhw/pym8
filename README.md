@@ -24,7 +24,7 @@ What it doesn't cover: theme/UI colors (separate `.m8c` file format, not part of
 pip install -e ".[demos]"
 ```
 
-Requires Python 3.7+. `pydub` (sample tooling) is a core dependency; `pyyaml` is only needed by the demo preset loader, hence the `demos` extra. Drop `[demos]` if you only want the library.
+Requires Python 3.10+. `pydub` (sample tooling) is a core dependency; `pyyaml` is only needed by the demo preset loader, hence the `demos` extra. Drop `[demos]` if you only want the library.
 
 ## Quick start
 

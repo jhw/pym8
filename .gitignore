@@ -5,3 +5,4 @@ venv
 tmp
 pym8.egg-info/
 build/
+.DS_Store

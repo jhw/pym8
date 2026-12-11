@@ -123,7 +123,7 @@ class M8PhraseStep(M8Record):
             self.note == EMPTY_NOTE
             and self.velocity == EMPTY_VELOCITY
             and self.instrument == EMPTY_INSTRUMENT
-            and all(tup.key == 0xFF for tup in self.fx)
+            and all(tup.is_empty() for tup in self.fx)
         )
 
     def validate(self, step_index=None, phrase_index=None):
