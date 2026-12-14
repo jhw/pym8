@@ -1,11 +1,11 @@
-# m8/api/schemes.py
+# m8/conventions/schemes.py
 """Chain/phrase numbering schemes for a single project.
 
 A scheme decides where each chain and phrase should live; `normalise()`
 carries it out with `remapper.renumber()` (which rewrites every reference
 across the song) and then blanks the slots that were vacated.
 
-    from m8.api.schemes import column_scheme, compact_scheme, normalise
+    from m8.conventions.schemes import column_scheme, compact_scheme, normalise
 
     normalise(project, compact_scheme(project))            # 00, 01, 02, ...
     normalise(project, column_scheme(project))             # 10/20/30
@@ -25,25 +25,23 @@ Shared rules:
 - Slot 0xFE (`SILENT`) is reserved: by convention chain FE is a
   deliberately silent chain and phrase FE a rest. It is never moved and
   never handed out, and song cells and chain steps holding FE keep it.
-  This is a convention of these schemes, not of the file format: the rest
-  of pym8 treats FE as an ordinary slot.
+  This is a convention, not part of the file format: `m8.api` treats FE as
+  an ordinary slot, which is why this module lives in `m8.conventions`.
 """
 from m8.api.chain import CHAIN_COUNT, EMPTY_PHRASE, M8Chain
 from m8.api.phrase import PHRASE_COUNT, M8Phrase
 from m8.api.remapper import NoFreeSlotError, Remapping, renumber
 from m8.api.song import COL_COUNT, EMPTY_CHAIN
+from m8.conventions import SILENT
 
 BLOCK_SIZE = 0x10
 OVERFLOW_OFFSET = 0x80
-
-#: Reserved chain/phrase slot: never renumbered, never a destination.
-SILENT = 0xFE
 
 # EMPTY_CHAIN and EMPTY_PHRASE are both 0xFF.
 _UNMOVABLE = frozenset({EMPTY_CHAIN, EMPTY_PHRASE, SILENT})
 
 
-def _song_usage(project):
+def song_usage(project):
     """Walk the song column by column.
 
     Returns (chain_owner, phrase_owner, orphan_chains, orphan_phrases):
@@ -89,7 +87,7 @@ def compact_scheme(project) -> Remapping:
     Song-used slots come first in first-use order, then unused slots that
     still hold content. 0xFE is skipped (see `SILENT`).
     """
-    chain_owner, phrase_owner, orphan_chains, orphan_phrases = _song_usage(project)
+    chain_owner, phrase_owner, orphan_chains, orphan_phrases = song_usage(project)
     targets = [slot for slot in range(0x100) if slot not in _UNMOVABLE]
     chains = list(chain_owner) + orphan_chains
     phrases = list(phrase_owner) + orphan_phrases
@@ -152,7 +150,7 @@ def column_scheme(project, base=0x10) -> Remapping:
     """
     if base % BLOCK_SIZE or not 0 <= base < 0x100:
         raise ValueError(f"base must be a multiple of 0x10 below 0x100, got {base:#x}")
-    chain_owner, phrase_owner, orphan_chains, orphan_phrases = _song_usage(project)
+    chain_owner, phrase_owner, orphan_chains, orphan_phrases = song_usage(project)
     return Remapping(
         chains=_place(chain_owner, orphan_chains, base, CHAIN_COUNT, "chain"),
         phrases=_place(phrase_owner, orphan_phrases, base, PHRASE_COUNT, "phrase"),

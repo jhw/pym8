@@ -2,7 +2,7 @@
 """Demo: renumber a project's chains and phrases to a tidy scheme.
 
 Builds a project whose chain/phrase numbering grew organically, then
-writes one copy per scheme from m8.api.schemes:
+writes one copy per scheme from m8.conventions.schemes:
 
   COMPACT.m8s   chains and phrases 00, 01, 02, ... in order of first use
   COLS-10.m8s   track 1 at 0x10, track 2 at 0x20, ... (overflow +0x80)
@@ -19,7 +19,7 @@ from m8.api.instruments.wavsynth import M8Wavsynth, M8WavShape
 from m8.api.modulator import M8AHDModulator
 from m8.api.phrase import M8Note, M8PhraseStep
 from m8.api.project import M8Project
-from m8.api.schemes import column_scheme, compact_scheme, normalise
+from m8.conventions.schemes import column_scheme, compact_scheme, normalise
 
 
 OUTPUT_DIR = Path("tmp/demos/normalise_song")

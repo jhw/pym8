@@ -3,10 +3,12 @@ import unittest
 from m8.api.chain import M8ChainStep
 from m8.api.instruments.wavsynth import M8Wavsynth
 from m8.api.phrase import M8Note, M8PhraseStep
+from m8.api.playback import song_playback
 from m8.api.project import M8Project
 from m8.api.remapper import NoFreeSlotError
-from m8.api.schemes import SILENT, column_scheme, column_slots, compact_scheme, normalise
-from m8.api.song import COL_COUNT, EMPTY_CHAIN
+from m8.conventions import SILENT
+from m8.conventions.schemes import column_scheme, column_slots, compact_scheme, normalise
+from m8.api.song import COL_COUNT
 
 
 def _phrase(project, index, note):
@@ -16,23 +18,6 @@ def _phrase(project, index, note):
 def _chain(project, index, *phrases):
     for step, phrase in enumerate(phrases):
         project.chains[index][step] = M8ChainStep(phrase=phrase, transpose=0)
-
-
-def _playback(project):
-    """What the song plays, independent of slot numbers: for each song
-    cell, the bytes of every phrase its chain steps through."""
-    cells = []
-    for r, row in enumerate(project.song):
-        for col in range(COL_COUNT):
-            chain = row[col]
-            if chain == EMPTY_CHAIN:
-                continue
-            steps = [
-                (bytes(project.phrases[s.phrase].write()), s.transpose)
-                for s in project.chains[chain] if not s.is_empty()
-            ]
-            cells.append((r, col, steps))
-    return cells
 
 
 def _messy():
@@ -63,9 +48,9 @@ class TestCompactScheme(unittest.TestCase):
 
     def test_normalise_preserves_playback_and_clears_sources(self):
         p = _messy()
-        before = _playback(p)
+        before = song_playback(p)
         normalise(p, compact_scheme(p))
-        self.assertEqual(_playback(p), before)
+        self.assertEqual(song_playback(p), before)
         self.assertEqual(p.song[2][2], 1)
         for old in (90, 45, 61, 200):
             self.assertTrue(p.chains[old].is_empty())
@@ -97,9 +82,9 @@ class TestColumnScheme(unittest.TestCase):
     def test_normalise_preserves_playback(self):
         for base in (0x00, 0x10):
             p = _messy()
-            before = _playback(p)
+            before = song_playback(p)
             normalise(p, column_scheme(p, base=base))
-            self.assertEqual(_playback(p), before)
+            self.assertEqual(song_playback(p), before)
             self.assertEqual(p.check_references(), [])
 
     def test_overflow_blocks(self):
@@ -166,7 +151,7 @@ class TestSilentSlot(unittest.TestCase):
             p = self._with_silent()
             fe_chain = bytes(p.chains[SILENT].write())
             fe_phrase = bytes(p.phrases[SILENT].write())
-            before = _playback(p)
+            before = song_playback(p)
             remap = scheme(p)
             self.assertNotIn(SILENT, remap.chains)
             self.assertNotIn(SILENT, remap.phrases)
@@ -178,7 +163,7 @@ class TestSilentSlot(unittest.TestCase):
             self.assertEqual(p.chains[remap.chains[90]][2].phrase, SILENT)
             self.assertEqual(bytes(p.chains[SILENT].write()), fe_chain)
             self.assertEqual(bytes(p.phrases[SILENT].write()), fe_phrase)
-            self.assertEqual(_playback(p), before)
+            self.assertEqual(song_playback(p), before)
 
     def test_track_7_holds_30(self):
         remap = column_scheme(_track_with_chains(6, 30))

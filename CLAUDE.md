@@ -10,10 +10,12 @@ Python port of [m8-file-parser](https://github.com/Twinside/m8-file-parser) (Rus
 
 ## Architecture
 
-- **Core library:** `m8/api/` — `project.py` (top-level), `instrument.py` (base), `instrument_file.py` (`.m8i`), `instruments/` (one file per type), `modulator.py`, `phrase.py`, `chain.py`, `song.py`, `fx.py`, `version.py`, `fields.py`, `remapper.py` (cross-project moves, `renumber`), `schemes.py` (chain/phrase numbering schemes built on `renumber`).
+- **Core library:** `m8/api/` — `project.py` (top-level), `instrument.py` (base), `instrument_file.py` (`.m8i`), `instruments/` (one file per type), `modulator.py`, `phrase.py`, `chain.py`, `song.py`, `fx.py`, `version.py`, `fields.py`, `remapper.py` (cross-project moves, `renumber`), `playback.py` (resolved playback: what each song cell actually plays, instrument/table/EQ references replaced by caller-supplied keys, for before/after comparisons).
 - **Audio tools:** `m8/tools/` — `chain_builder.py` (sample-chain WAV processing), `wav_slicer.py` (slice-point metadata).
+- **House conventions:** `m8/conventions/` — everything that encodes the owner's own habits rather than the M8 format: `schemes.py` (chain/phrase numbering: compact, 10/20/30, 00/10/20, built on `renumber`; reserves `0xFE`), `layout.py` (instrument slot layout, modulator order, sampler rules, EQ ownership), `analyse.py` (read-only report, `python -m m8.conventions.analyse`), `rationalise.py` (tidy a song and verify it, `python -m m8.conventions.rationalise`). **`m8/api` and `m8/tools` must never import `m8.conventions`** (enforced by `tests/conventions/isolation.py`, which also forbids a `0xFE` constant in `m8/api`). The shared `SILENT = 0xFE` lives in `m8/conventions/__init__.py`. New convention code goes here, never into `m8/api`.
 - **Demos:** `demos/<flavor>.py` — flat, one file per demo, runnable scripts that produce `.m8s` files in `tmp/demos/<flavor>/`.
 - **Sync to device:** `tools/sync.py` — one CLI with `status` / `push` / `clean local` / `clean remote` subcommands.
+- **Card housekeeping:** `tools/backup.py` (mirror `Songs/wol` and `Samples/Packs/wol` to a backup folder, with snapshots) and `tools/songs.py` (`move` bundles between covers/mashups/sketches, `bundle` loose projects). They encode one card layout, so they are CLI-only scripts outside `m8/`; tests load them via importlib (`tests/tools/`).
 
 ### Descriptors are the default for every fixed-layout binary record
 

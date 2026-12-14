@@ -352,14 +352,14 @@ dst.song[0][0] = remap.out_chain(3)
 See `demos/remap_merge.py` for a runnable example merging a drum kit and
 a bass line into a single project.
 
-## Renumbering schemes
+## Renumbering schemes (house convention: `m8.conventions`)
 
 Tidy a project's own chain and phrase numbering. A scheme computes where
 everything should go; `normalise()` moves it there, rewriting every
 reference and blanking the vacated slots.
 
 ```python
-from m8.api.schemes import column_scheme, compact_scheme, normalise
+from m8.conventions.schemes import column_scheme, compact_scheme, normalise
 
 normalise(project, compact_scheme(project))            # 00, 01, 02, ...
 normalise(project, column_scheme(project))             # track 1 at 10, track 2 at 20, ...
@@ -372,7 +372,7 @@ normalise(project, column_scheme(project, base=0x00))  # track 1 at 00, track 2 
 - Slot `FE` (`schemes.SILENT`) is reserved as the deliberately silent
   chain / rest phrase: never moved, never handed out, and cells or steps
   holding `FE` keep it. So the `F0` block has 14 slots and the track that
-  overflows into it tops out at 30. (Only the schemes treat `FE` this way.)
+  overflows into it tops out at 30. (Only `m8.conventions` treats `FE` this way; `m8.api` treats it as an ordinary slot.)
 - A chain or phrase shared between tracks stays one slot, in the first
   track's block.
 - Chains and phrases with content that the song never reaches are kept
@@ -381,6 +381,23 @@ normalise(project, column_scheme(project, base=0x00))  # track 1 at 00, track 2 
 - Instruments, tables and EQs keep their slots.
 
 See `demos/normalise_song.py`.
+
+### Analysing and rationalising a song
+
+`m8.conventions` also holds the rest of the house rules (instruments as
+slots with EQ N owned by instrument N, modulators in a fixed order, relative
+sampler paths, transpose off, orphans and duplicates removed):
+
+```
+python -m m8.conventions.analyse     SONG.m8s [--bundle DIR]        # read-only report
+python -m m8.conventions.rationalise SONG.m8s [--card CARD] [--order 3,5,x,9,20] [--fix-transpose]
+python -m m8.conventions.rationalise SONG.m8s --card CARD --apply   # backup copy, guarded replace
+```
+
+The rationalise run is a dry run unless `--out FILE` or `--apply` is given,
+verifies that resolved playback (`m8.api.playback.song_playback`) is
+unchanged, and refuses rather than guess (a track over capacity, a Trig
+modulator that would change target, a bad `--order`).
 
 ## Validation
 
@@ -509,7 +526,7 @@ m8/
 │   ├── groove.py         # M8Groove / M8Grooves (32 timing curves)
 │   ├── scale.py          # M8Scale / M8Scales (16 microtonal tuning maps)
 │   ├── remapper.py       # Cross-project reference walker, allocator, applier
-│   ├── schemes.py        # Chain/phrase numbering schemes + normalise()
+│   ├── playback.py       # Resolved playback of a song (for before/after comparison)
 │   ├── phrase.py         # M8Phrase / M8PhraseStep / M8Note
 │   ├── chain.py          # M8Chain / M8ChainStep
 │   ├── song.py           # M8SongMatrix (256 rows × 8 tracks)
@@ -524,6 +541,11 @@ m8/
 │       ├── fmsynth.py     # M8FMSynth           (type 4)
 │       ├── hypersynth.py  # M8HyperSynth        (type 5) — chord matrix
 │       └── external.py    # M8External          (type 6) — audio in + 4 CC slots
+├── conventions/          # House conventions; m8/api never imports this
+│   ├── schemes.py        # Chain/phrase numbering schemes + normalise()
+│   ├── layout.py         # Instrument / modulator / sampler / EQ layout rules
+│   ├── analyse.py        # Read-only report
+│   └── rationalise.py    # Tidy + verify a song
 ├── tools/
 │   ├── chain_builder.py  # Sliced sample chain WAV builder
 │   └── wav_slicer.py     # WAV slice-point writer
@@ -532,6 +554,8 @@ m8/
 demos/                    # Runnable scripts by category
 tests/                    # Mirrors m8/ layout — unittest
 tools/sync.py             # Unified push / clean / status for demos
+tools/backup.py           # Mirror + snapshot the card's own songs and packs
+tools/songs.py            # Move bundles between categories; bundle loose projects
 ```
 
 ## Development
