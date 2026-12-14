@@ -114,21 +114,50 @@ def column_slots(col, base=0x10):
     return slots
 
 
+def _spill_slots(col, base):
+    """Slots outside track `col`'s own two blocks, in the order it borrows them.
+
+    Starts at the block after its own primary block and walks upward,
+    wrapping past 0xFF, so track 7 (0x70, own blocks 0x70 and 0xF0) borrows
+    0x80-0x8F, then 0x90-0x9F, and so on.
+    """
+    start = base + BLOCK_SIZE * col
+    own = {start & 0xFF, (start + OVERFLOW_OFFSET) & 0xFF}
+    slots = []
+    for step in range(1, 0x100 // BLOCK_SIZE):
+        block = (start + BLOCK_SIZE * step) & 0xFF
+        if block in own:
+            continue
+        for i in range(BLOCK_SIZE):
+            slot = block + i
+            if slot not in _UNMOVABLE:
+                slots.append(slot)
+    return slots
+
+
 def _place(owner, orphans, base, capacity, kind):
     by_col = {col: [] for col in range(COL_COUNT)}
     for slot, col in owner.items():
         by_col[col].append(slot)
 
-    mapping = {}
+    # Pass 1: every track fills its own blocks, so a neighbour's growth
+    # can never take a slot another track owns and uses.
+    mapping, extra = {}, {}
     for col, sources in by_col.items():
-        targets = column_slots(col, base)
-        if len(sources) > len(targets):
-            raise NoFreeSlotError(
-                f"track {col + 1} uses {len(sources)} {kind}s; its blocks hold {len(targets)}"
-            )
-        mapping.update(zip(sources, targets))
+        own = column_slots(col, base)
+        mapping.update(zip(sources, own))
+        if len(sources) > len(own):
+            extra[col] = sources[len(own):]
 
+    # Pass 2: a track over its two blocks borrows slots nobody has taken.
     taken = set(mapping.values())
+    for col, sources in extra.items():
+        free = [slot for slot in _spill_slots(col, base) if slot not in taken]
+        if len(sources) > len(free):
+            raise NoFreeSlotError(f"track {col + 1} uses {len(by_col[col])} {kind}s; no room to place them all")
+        mapping.update(zip(sources, free))
+        taken.update(free[:len(sources)])
+
     free = [slot for slot in range(capacity - 1, -1, -1) if slot not in taken and slot not in _UNMOVABLE]
     if len(orphans) > len(free):
         raise NoFreeSlotError(f"no room for {len(orphans)} unused {kind}s")
@@ -143,7 +172,11 @@ def column_scheme(project, base=0x10) -> Remapping:
     0x10-0x1F, track 2 0x20-0x2F, ... track 8 0x80-0x8F. `base=0x00`
     (the "00/10/20" scheme) shifts that down one block. A track that
     needs more than 16 slots continues in the block 0x80 above its own
-    (0x10 -> 0x90, 0x80 -> 0x00); beyond that, `NoFreeSlotError`.
+    (0x10 -> 0x90, 0x80 -> 0x00). Beyond those two blocks (30 for track 7,
+    where 0xFE and 0xFF are skipped) it borrows slots no other track is
+    using, walking up from the block after its own (track 7: 0x80, 0x90,
+    ...). Tracks fill their own blocks first, so a borrower never takes a
+    slot another track needs. `NoFreeSlotError` only if nothing is left.
 
     Chains and phrases with content that the song never reaches go in the
     highest free slots.

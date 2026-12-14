@@ -111,13 +111,31 @@ class TestColumnScheme(unittest.TestCase):
         self.assertEqual(remap.chains[16], 0x90)
         self.assertEqual(remap.phrases[19], 0x93)
 
-    def test_track_too_big_raises(self):
+    def test_track_over_its_blocks_borrows_unused_ones(self):
         p = M8Project.initialise()
-        for i in range(33):
+        for i in range(40):
             _chain(p, i, 0)
             p.song[i][0] = i
-        with self.assertRaises(NoFreeSlotError):
-            column_scheme(p)
+        remap = column_scheme(p)
+        self.assertEqual(remap.chains[31], 0x9F)
+        self.assertEqual(remap.chains[32], 0x20)     # track 2's block is idle, so it is borrowed
+        self.assertEqual(remap.chains[39], 0x27)
+
+    def test_borrower_never_takes_a_slot_another_track_uses(self):
+        p = M8Project.initialise()
+        for i in range(34):
+            _chain(p, i, 0)
+            p.song[i][0] = i
+        _chain(p, 100, 0)
+        p.song[0][1] = 100                           # track 2 uses 0x20 itself
+        remap = column_scheme(p)
+        self.assertEqual(remap.chains[100], 0x20)
+        self.assertNotIn(0x20, [v for k, v in remap.chains.items() if k != 100])
+
+    def test_track_7_borrows_from_the_next_blocks(self):
+        remap = column_scheme(_track_with_chains(6, 33))
+        self.assertEqual(remap.chains[29], 0xFD)
+        self.assertEqual([remap.chains[i] for i in (30, 31, 32)], [0x80, 0x81, 0x82])
 
     def test_bad_base_raises(self):
         with self.assertRaises(ValueError):
@@ -168,8 +186,7 @@ class TestSilentSlot(unittest.TestCase):
     def test_track_7_holds_30(self):
         remap = column_scheme(_track_with_chains(6, 30))
         self.assertEqual(remap.chains[29], 0xFD)
-        with self.assertRaises(NoFreeSlotError):
-            column_scheme(_track_with_chains(6, 31))
+        self.assertEqual(column_scheme(_track_with_chains(6, 31)).chains[30], 0x80)
 
     def test_compact_skips_fe(self):
         p = M8Project.initialise()
