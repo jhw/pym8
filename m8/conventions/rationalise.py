@@ -2,7 +2,8 @@
 """Verified cleanup of a song to the house conventions.
 
     python -m m8.conventions.rationalise SONG.m8s [--bundle DIR] [--card ROOT]
-        [--order 0,1,x,2] [--fix-transpose] [--out FILE | --apply]
+        [--order 0,1,x,2] [--fix-transpose] [--scheme 10|00]
+        [--voices 1,2,3,7,5,6,4,8] [--out FILE | --apply]
 
 Dry run by default: the whole pipeline and every check run in memory and
 nothing is written. `--out FILE` writes the result to a new file;
@@ -21,7 +22,13 @@ What it does, in order, always arrangement-preserving:
 5. re-slots instruments: active block from 0, one empty slot, parked block;
    tables and EQs follow, and each instrument owns the EQ with its number
    (`--order` lists old slots in their new order, `x` marking the empty slot);
-6. renumbers chains and phrases with `column_scheme` (10/20/30).
+6. renumbers chains and phrases with `column_scheme`: 10/20/30 by default,
+   or 00/10/20 with `--scheme 00`.
+
+`--voices` first rearranges the song page: the list gives, for each new voice
+1-8, the old voice whose song column and mixer track volume move there
+(`1,2,3,7,5,6,4,8` swaps voices 4 and 7). Blanks, `FE` and patches move with
+their column; chain and phrase contents are untouched.
 
 An instrument with no EQ assigned gets its own EQ at the default values.
 It refuses (changing nothing) when a track needs more slots than its two
@@ -166,10 +173,33 @@ def reslot_instruments(project, mapping):
             project.eqs[slot] = default_eq.clone()
 
 
-def rationalise(old, *, order=None, path_fixes=None, fix_transpose=False):
+def column_permutation(voices):
+    """0-based list `perm` from 1-based `voices`: new column i holds old column perm[i]."""
+    perm = [v - 1 for v in voices]
+    if sorted(perm) != list(range(COL_COUNT)):
+        raise Refusal(f"--voices must list each voice 1-{COL_COUNT} exactly once, got {list(voices)}")
+    return perm
+
+
+def permute_columns(project, perm):
+    """Move song columns (and the mixer track volumes that go with them) so new column i holds old column perm[i]."""
+    for row in project.song:
+        old = [row[c] for c in range(COL_COUNT)]
+        for new_col, old_col in enumerate(perm):
+            row[new_col] = old[old_col]
+    volumes = list(project.mixer.track_volumes)
+    project.mixer.track_volumes = [volumes[old_col] for old_col in perm]
+
+
+def rationalise(old, *, order=None, path_fixes=None, fix_transpose=False, base=0x10, voices=None):
     """Return (new project, notes). `old` is not modified. Raises Refusal / NoFreeSlotError."""
     new = old.clone()
     notes = []
+    if voices is not None:
+        perm = column_permutation(voices)
+        if perm != list(range(COL_COUNT)):
+            permute_columns(new, perm)
+            notes.append("voices rearranged: new voice -> old voice " + " ".join(f"{n + 1}->{o + 1}" for n, o in enumerate(perm) if n != o))
     orphan_chains, orphan_phrases = clear_orphans(new)
     notes.append(f"orphan chains cleared: {[f'{c:02X}' for c in orphan_chains]}")
     notes.append(f"orphan phrases cleared: {[f'{p:02X}' for p in orphan_phrases]}")
@@ -200,7 +230,7 @@ def rationalise(old, *, order=None, path_fixes=None, fix_transpose=False):
     reslot_instruments(new, mapping)
     notes.append(f"instrument moves: {{{', '.join(f'{o:02X}->{n:02X}' for o, n in mapping.items() if o != n)}}}")
 
-    remap = column_scheme(new, base=0x10)
+    remap = column_scheme(new, base=base)
     notes.append("chain moves: " + (" ".join(f"{a:02X}->{b:02X}" for a, b in sorted(remap.chains.items()) if a != b) or "(none)"))
     notes.append("phrase moves: " + (" ".join(f"{a:02X}->{b:02X}" for a, b in sorted(remap.phrases.items()) if a != b) or "(none)"))
     normalise(new, remap)
@@ -258,9 +288,10 @@ def _section(offset):
     return name
 
 
-def verify(old, new):
+def verify(old, new, base=0x10, voices=None):
     """[(ok, message), ...] comparing `new` (re-parsed from its bytes) with `old`."""
     checks = []
+    perm = column_permutation(voices) if voices is not None else list(range(COL_COUNT))
 
     def check(ok, message):
         checks.append((bool(ok), message))
@@ -272,24 +303,25 @@ def verify(old, new):
     check(len(refs) <= len(old.check_references()) and all("empty" in r for r in refs),
           f"reference problems: only FE/empty rests, not more than before ({len(refs)} vs {len(old.check_references())})")
     structure = [(r, c) for r in range(len(old.song)) for c in range(COL_COUNT)
-                 if (old.song[r][c] == EMPTY_CHAIN) != (new.song[r][c] == EMPTY_CHAIN)
-                 or (old.song[r][c] == SILENT) != (new.song[r][c] == SILENT)]
+                 if (old.song[r][perm[c]] == EMPTY_CHAIN) != (new.song[r][c] == EMPTY_CHAIN)
+                 or (old.song[r][perm[c]] == SILENT) != (new.song[r][c] == SILENT)]
     check(not structure and layout.patches(old) == layout.patches(new),
           f"song page structure identical: blanks, FE and patch spans {structure[:4]}")
     identity_key = identity_key_for(bytes(default_eq_of(old).write()))
     old_play = song_playback(old, instrument_key=identity_key)
     new_play = song_playback(new, instrument_key=identity_key)
-    wrong = [cell for cell in old_play if old_play[cell] != new_play.get(cell)]
-    check(old_play.keys() == new_play.keys() and not wrong,
-          f"resolved playback identical in all {len(old_play)} cells {wrong[:4]}")
+    moved = {(r, c): old_play[(r, perm[c])] for r, c in new_play if (r, perm[c]) in old_play}
+    wrong = [cell for cell in new_play if moved.get(cell) != new_play[cell]]
+    check(len(moved) == len(new_play) == len(old_play) and not wrong,
+          f"resolved playback identical in all {len(old_play)} cells" + (f" (voices rearranged {perm})" if voices is not None and perm != list(range(COL_COUNT)) else "") + f" {wrong[:4]}")
     check(bytes(old.chains[SILENT].write()) == bytes(new.chains[SILENT].write())
           and bytes(old.phrases[SILENT].write()) == bytes(new.phrases[SILENT].write()),
           "chain FE and phrase FE untouched")
     _, _, orphan_chains, orphan_phrases = song_usage(new)
     check(not orphan_chains and not orphan_phrases, "no orphan chains or phrases")
     check(layout.duplicates(new) == ([], []), "no identical phrases or chains within a track")
-    remap = column_scheme(new, base=0x10)
-    check(all(x == y for x, y in {**remap.chains, **remap.phrases}.items()), "chains and phrases are numbered 10/20/30")
+    remap = column_scheme(new, base=base)
+    check(all(x == y for x, y in {**remap.chains, **remap.phrases}.items()), f"chains and phrases are numbered {'10/20/30' if base == 0x10 else '00/10/20'}")
     lay = layout.instrument_layout(new)
     check(lay.conformant, f"instrument layout: active {len(lay.active)} from slot 0, parked {len(lay.parked)} after one empty slot")
     check(not layout.eq_ownership_problems(new), "every instrument owns the EQ with its own number")
@@ -303,7 +335,8 @@ def verify(old, new):
     check(all(bytes(old.eqs[i].write()) == bytes(new.eqs[i].write()) for i in range(EQ_GLOBAL_START, len(old.eqs))),
           "EQ slots 128 and up untouched")
     sections = {_section(i) for i in range(min(len(a), len(b))) if a[i] != b[i]}
-    check(sections <= CHANGEABLE_SECTIONS, f"byte changes confined to {sorted(CHANGEABLE_SECTIONS)} (saw {sorted(sections)})")
+    allowed = CHANGEABLE_SECTIONS | ({"mixer"} if voices is not None and perm != list(range(COL_COUNT)) else set())
+    check(sections <= allowed, f"byte changes confined to {sorted(allowed)} (saw {sorted(sections)})")
     return checks
 
 
@@ -382,6 +415,8 @@ def main(argv=None):
     ap.add_argument("--card", help="card root, to copy samples that live outside the bundle")
     ap.add_argument("--order", help="instrument order: old slots, 'x' = the empty slot, e.g. 0,1,3,x,2")
     ap.add_argument("--fix-transpose", action="store_true")
+    ap.add_argument("--scheme", choices=["10", "00"], default="10", help="chain/phrase numbering: 10/20/30 (default) or 00/10/20")
+    ap.add_argument("--voices", help="song-page voices: for each new voice 1-8 the old voice that moves there, e.g. 1,2,3,7,5,6,4,8")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--out", help="write the result to this new file")
     mode.add_argument("--apply", action="store_true", help="replace SONG in place (after a backup copy)")
@@ -392,17 +427,19 @@ def main(argv=None):
     order = None
     if args.order:
         order = [t if t == "x" else int(t, 0) for t in args.order.split(",") if t]
+    base = 0x10 if args.scheme == "10" else 0x00
+    voices = [int(t) for t in args.voices.split(",") if t] if args.voices else None
     try:
         original = _read(args.song)
         old = M8Project.read_from_file(args.song)
         fixes, copies, warnings = resolve_samples(old, bundle, args.card)
         if args.apply and not bundle:
             raise Refusal("--apply needs the song's bundle folder (--bundle) for its Backup/ copy")
-        new, notes = rationalise(old, order=order, path_fixes=fixes, fix_transpose=args.fix_transpose)
+        new, notes = rationalise(old, order=order, path_fixes=fixes, fix_transpose=args.fix_transpose, base=base, voices=voices)
         for source, target in copies:
             notes.append(f"copy sample {source} -> {target}")
         data = bytes(new.write())
-        checks = verify(old, M8Project.read(data))
+        checks = verify(old, M8Project.read(data), base=base, voices=voices)
     except (Refusal, NoFreeSlotError) as e:
         print(f"REFUSING: {e}")
         return 1

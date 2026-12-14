@@ -114,6 +114,38 @@ class TestRefusals(unittest.TestCase):
         self.assertTrue(any(isinstance(m, M8TrigModulator) and m.src == 1 for m in new.instruments[2].modulators))
 
 
+class TestSchemeAndVoices(unittest.TestCase):
+    def test_scheme_00_numbers_from_zero(self):
+        old = untidy_song()
+        new, _ = R.rationalise(old, path_fixes=PATHS, base=0x00)
+        self.assertEqual([new.song[0][c] for c in (0, 1, 3)], [0x00, 0x10, 0x30])
+        self.assertEqual(R.verify(old, M8Project.read(bytes(new.write())), base=0x00) and
+                         [m for ok, m in R.verify(old, M8Project.read(bytes(new.write())), base=0x00) if not ok], [])
+
+    def test_voices_swap_moves_columns_and_volumes(self):
+        old = untidy_song()
+        old.mixer.track_volumes = [0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80]
+        voices = [4, 2, 3, 1, 7, 6, 5, 8]
+        new, notes = R.rationalise(old, path_fixes=PATHS, voices=voices)
+        failed = [m for ok, m in R.verify(old, M8Project.read(bytes(new.write())), voices=voices) if not ok]
+        self.assertEqual(failed, [])
+        self.assertEqual(list(new.mixer.track_volumes), [0x40, 0x20, 0x30, 0x10, 0x70, 0x60, 0x50, 0x80])
+        self.assertTrue(any("voices rearranged" in n for n in notes))
+        for row in range(len(old.song)):
+            self.assertEqual(old.song[row][3] == 255, new.song[row][0] == 255)
+            self.assertEqual(old.song[row][0] == 255, new.song[row][3] == 255)
+
+    def test_voices_must_be_a_permutation(self):
+        with self.assertRaises(R.Refusal):
+            R.rationalise(untidy_song(), voices=[1, 1, 3, 4, 5, 6, 7, 8])
+
+    def test_verify_catches_a_voice_swap_that_was_not_declared(self):
+        old = untidy_song()
+        new, _ = R.rationalise(old, path_fixes=PATHS, voices=[4, 2, 3, 1, 5, 6, 7, 8])
+        failed = [m for ok, m in R.verify(old, M8Project.read(bytes(new.write()))) if not ok]
+        self.assertTrue(failed)
+
+
 class TestTransposeFlag(unittest.TestCase):
     def test_switched_off_only_on_request(self):
         p = untidy_song()

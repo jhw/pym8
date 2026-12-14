@@ -394,6 +394,7 @@ sampler paths, transpose off, orphans and duplicates removed):
 python -m m8.conventions.analyse     SONG.m8s [--bundle DIR]        # read-only report
 python -m m8.conventions.rationalise SONG.m8s [--card CARD] [--order 3,5,x,9,20] [--fix-transpose]
 python -m m8.conventions.rationalise SONG.m8s --card CARD --apply   # backup copy, guarded replace
+python -m m8.conventions.rationalise SONG.m8s --scheme 00 --voices 1,2,3,7,5,6,4,8   # 00/10/20 numbering, swap voices 4 and 7
 ```
 
 The rationalise run is a dry run unless `--out FILE` or `--apply` is given,
