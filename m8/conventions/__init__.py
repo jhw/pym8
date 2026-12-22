@@ -16,7 +16,8 @@ The conventions encoded here:
   (`column_scheme(base=0)`) or 00, 01, 02 (`compact_scheme`).
 - **Instruments are slots** (`layout`): used instruments sit contiguous from
   slot 0, then one empty slot, then the parked (unused) instruments. An
-  instrument owns the table and EQ with its own number.
+  instrument uses the EQ with its own number. (Instrument N playing table N
+  is a firmware rule, not a convention: `m8.api` handles it.)
 - **Modulators** (`layout`): envelopes in slots 1-2, LFOs in 3-4, every
   switched-off slot at the default.
 - **Samplers** (`layout`): transpose off unless the sampler really plays

@@ -292,9 +292,8 @@ class M8Project(M8Strict):
     def import_instrument(self, instrument_file, slot=None):
         """Place an .m8i's instrument, table and EQ into the project.
 
-        Follows the firmware's pairing of instrument N with table N and
-        EQ N: the instrument lands in `slot`, its table in `tables[slot]`,
-        and its EQ (if the file has one) in `eqs[slot]`, with
+        The firmware ties instrument N to table N, so the instrument lands
+        in `slot` and its table in `tables[slot]`. Its EQ (if the file has one) in `eqs[slot]`, with
         `associated_eq` pointed at it. Without an EQ, `associated_eq` is
         set to NO_EQ. Whatever was in those slots is replaced.
 

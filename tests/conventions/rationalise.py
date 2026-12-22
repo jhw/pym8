@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 
+from m8.api.fx import M8FXTuple, M8SequenceFX
 from m8.api.modulator import M8LFOModulator, M8TrigModulator
 from m8.api.playback import song_playback
 from m8.api.project import M8Project
@@ -79,6 +80,19 @@ class TestRationalise(unittest.TestCase):
     def test_a_corrupted_result_fails_verification(self):
         self.new.phrases[0x10][0].note = 0x50
         self.assertTrue(any("playback" in m for m in _checks_pass(self.old, self.new)))
+
+
+class TestTables(unittest.TestCase):
+    def test_instrument_tables_follow_and_free_table_ff_is_left_alone(self):
+        p = untidy_song()
+        p.tables[9][0].transpose = 0x05               # BASS's own table
+        p.tables[0xFF][0].transpose = 0x0C            # a free table, reached by TBX FF
+        p.phrases[0x34][1].fx[0] = M8FXTuple(key=M8SequenceFX.TBX, value=0xFF)
+        new, _ = R.rationalise(p, path_fixes=PATHS)
+        self.assertEqual(_checks_pass(p, new), [])
+        self.assertEqual(new.tables[2][0].transpose, 0x05)    # BASS is now instrument 2
+        self.assertTrue(new.tables[9].is_empty())
+        self.assertEqual(new.tables[0xFF][0].transpose, 0x0C)
 
 
 class TestRefusals(unittest.TestCase):

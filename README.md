@@ -194,7 +194,7 @@ The six modulator classes:
 
 ## Instrument files (`.m8i`)
 
-An `.m8i` export holds one instrument plus its table and, if the instrument had one assigned, its EQ. `M8InstrumentFile` reads and writes all three, and `M8Project` moves them in and out following the firmware's pairing of instrument N with table N and EQ N.
+An `.m8i` export holds one instrument plus its table and, if the instrument had one assigned, its EQ. `M8InstrumentFile` reads and writes all three, and `M8Project` moves them in and out with the table in the instrument's own slot (the firmware ties instrument N to table N) and the EQ, if any, there too.
 
 ```python
 from m8.api.instrument_file import M8InstrumentFile
@@ -225,7 +225,7 @@ from m8.api.instruments.wavsynth import M8Wavsynth
 
 project = M8Project.initialise()
 
-# Bind instrument 0 to EQ 0 — the firmware pairs instrument N with EQ N
+# Bind instrument 0 to EQ 0 — any instrument can use any EQ 0-127
 w = M8Wavsynth(name="EQUALIZED")
 w.associated_eq = 0
 project.instruments[0] = w

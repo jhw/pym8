@@ -48,6 +48,7 @@ from m8.api.playback import song_playback
 from m8.api.project import OFFSETS, M8Project
 from m8.api.remapper import NoFreeSlotError, Remapping, renumber, walk_song
 from m8.api.song import COL_COUNT, EMPTY_CHAIN
+from m8.api.table import M8Table
 from m8.conventions import SILENT, layout
 from m8.conventions.schemes import column_scheme, normalise, song_usage
 
@@ -144,8 +145,6 @@ def default_eq_of(project):
 def reslot_instruments(project, mapping):
     """Move instruments (with their tables and EQs) per `mapping`; give each its own EQ."""
     before = project.clone()
-    if not before.tables[255].is_empty():
-        raise Refusal("table 255 is not the default (empty) table; stop and ask")
     moved = {old: new for old, new in mapping.items() if old != new}
     for slot in mapping:
         for modulator in getattr(before.instruments[slot], "modulators", []):
@@ -154,10 +153,10 @@ def reslot_instruments(project, mapping):
                 raise Refusal(f"instrument {slot:02X} has a Trig modulator following empty slot "
                               f"{modulator.src:02X}, which would hold an instrument afterwards; stop and ask")
     if moved:
-        renumber(project, Remapping(instruments=dict(moved), tables=dict(moved), eqs=dict(moved)))
+        renumber(project, Remapping(instruments=dict(moved), eqs=dict(moved)))   # tables follow instruments
         for slot in set(moved) - set(moved.values()):
             project.instruments.clear_slot(slot)
-            project.tables[slot] = before.tables[255].clone()
+            project.tables[slot] = M8Table()
         for slot in layout.concrete_instruments(project):
             for modulator in getattr(project.instruments[slot], "modulators", []):
                 if isinstance(modulator, M8TrigModulator) and modulator.src in mapping:

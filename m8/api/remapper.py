@@ -51,7 +51,7 @@ Implicit reference (firmware 6.0+): instrument slot N has an
 "instrument table" at table slot N. Touching instrument N → touch
 table N (which may further reference tables/instruments via FX).
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Iterable, Optional
 
 from m8.api.fx import M8MixerFX, M8SequenceFX
@@ -129,8 +129,9 @@ def walk_dependencies(
     Walks chain → phrase → instrument → eq, with phrase/table FX commands
     contributing extra instrument/table/EQ references. Cycles in table
     references (table A → table B → table A) are handled via visited
-    tracking. The firmware-6.0 convention "instrument N implicitly owns
-    table N" is modelled: touching instrument N enqueues table N.
+    tracking. The firmware ties instrument N to table N by position (the
+    instrument stores no table pointer), so touching instrument N enqueues
+    table N.
 
     Arguments are seed sets. All four can be supplied; the walker treats
     them as a union.
@@ -181,7 +182,7 @@ def walk_dependencies(
             inst = project.instruments[i]
             if inst.associated_eq < N_EQS:
                 m.eqs.add(inst.associated_eq)
-            # Firmware-6+ convention: instrument N owns table N.
+            # The firmware ties instrument N to table N by position.
             # Enqueue (may already be a default-empty table — walker
             # still tracks it as "touched").
             queue_tables.add(i)
@@ -224,8 +225,9 @@ class Remapping:
     remapping.
 
     Tables in slots 0..N_INSTRUMENTS-1 piggyback on instrument allocation
-    (firmware-6 "instrument N owns table N" convention): if instrument 5
-    is mapped 5→8, then table 5 is mapped 5→8 too. Free-standing tables
+    (the firmware ties instrument N to table N by position; the instrument
+    stores no table pointer): if instrument 5 is mapped 5→8, then table 5
+    is mapped 5→8 too. Free-standing tables
     (index >= N_INSTRUMENTS, or tables in the move set whose matching
     instrument isn't being moved) get independent slot allocations.
 
@@ -307,8 +309,8 @@ def _instrument_occupied(project, index):
 
 
 def _table_occupied(project, index):
-    """Slots 0..N_INSTRUMENTS-1 are implicitly owned by the same-numbered
-    instrument (firmware-6 convention) and must never be handed to a
+    """Slots 0..N_INSTRUMENTS-1 are owned by the same-numbered instrument
+    (a firmware rule, not a convention) and must never be handed to a
     free-standing table, even if that instrument slot is currently empty
     or the table itself is default. Matches m8-file-parser's
     find_allocated_tables (remapper.rs): allocated_table[i] = i <
@@ -534,6 +536,24 @@ def _check_injective(remap: Remapping) -> None:
             seen[dst] = src
 
 
+def _with_instrument_tables(remap: Remapping) -> Remapping:
+    """`remap` with table N following instrument N wherever it moves.
+
+    The firmware ties instrument N to table N by position, so an
+    instrument can't move without its table. A table entry the caller
+    already gave for a moved instrument must agree; anything else is
+    refused rather than silently splitting the pair.
+    """
+    tables = dict(remap.tables)
+    for src, dst in remap.instruments.items():
+        if tables.setdefault(src, dst) != dst:
+            raise ValueError(
+                f"renumber: instrument {src} moves to {dst} but table {src} "
+                f"moves to {tables[src]} — instrument N always plays table N"
+            )
+    return replace(remap, tables=tables)
+
+
 def renumber(project, remap: Remapping) -> None:
     """Apply an explicit slot renumbering within a single project.
 
@@ -575,10 +595,16 @@ def renumber(project, remap: Remapping) -> None:
     destination too (e.g. map it to a fresh/default instance elsewhere in
     your scheme, or overwrite it yourself after calling this).
 
+    Instrument N plays table N (a firmware rule), so each moved
+    instrument's table moves with it even when `remap.tables` doesn't
+    list it; TBL/TBX references follow. `remap` itself is not modified.
+
     Raises:
         ValueError: if `remap` isn't injective per kind (see
-            `_check_injective`).
+            `_check_injective`), or moves an instrument's table somewhere
+            other than the instrument.
     """
+    remap = _with_instrument_tables(remap)
     _check_injective(remap)
 
     # Read every touched slot before writing any of them back.

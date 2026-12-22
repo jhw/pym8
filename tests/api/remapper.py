@@ -921,6 +921,52 @@ class TestRenumberRewritesWholeProjectReferences(unittest.TestCase):
         self.assertEqual(project.instruments[5].associated_eq, 99)
 
 
+class TestRenumberCarriesInstrumentTables(unittest.TestCase):
+    """Instrument N plays table N (firmware rule): renumber moves the
+    table with the instrument even when the Remapping doesn't list it."""
+
+    def test_table_follows_instrument(self):
+        project = M8Project.initialise()
+        project.instruments[5] = M8Wavsynth(name="BASS")
+        project.tables[5][0].transpose = 0x07
+        project.phrases[7][0].fx[0] = M8FXTuple(key=M8SequenceFX.TBX, value=5)
+
+        remap = Remapping(instruments={5: 40})
+        renumber(project, remap)
+
+        self.assertEqual(project.tables[40][0].transpose, 0x07)
+        self.assertEqual(project.phrases[7][0].fx[0].value, 40)  # TBX follows too
+        self.assertEqual(remap.tables, {})  # caller's Remapping untouched
+
+    def test_instrument_swap_swaps_tables(self):
+        project = M8Project.initialise()
+        project.instruments[1] = M8Wavsynth(name="ONE")
+        project.instruments[2] = M8Wavsynth(name="TWO")
+        project.tables[1][0].transpose = 0x01
+        project.tables[2][0].transpose = 0x02
+
+        renumber(project, Remapping(instruments={1: 2, 2: 1}))
+
+        self.assertEqual(project.instruments[2].name, "ONE")
+        self.assertEqual(project.tables[2][0].transpose, 0x01)
+        self.assertEqual(project.tables[1][0].transpose, 0x02)
+
+    def test_matching_explicit_table_entry_accepted(self):
+        project = M8Project.initialise()
+        project.instruments[5] = M8Wavsynth(name="BASS")
+        project.tables[5][0].transpose = 0x07
+        renumber(project, Remapping(instruments={5: 40}, tables={5: 40}))
+        self.assertEqual(project.tables[40][0].transpose, 0x07)
+
+    def test_table_split_from_instrument_refused(self):
+        project = M8Project.initialise()
+        project.instruments[5] = M8Wavsynth(name="BASS")
+        with self.assertRaises(ValueError) as ctx:
+            renumber(project, Remapping(instruments={5: 40}, tables={5: 41}))
+        self.assertIn("table 5", str(ctx.exception))
+        self.assertFalse(project.instruments.is_concrete(40))
+
+
 class TestRenumberCycleSafety(unittest.TestCase):
     """The actual regression renumber() exists to prevent: apply()'s
     read-one-write-one loop would corrupt data on a cyclic self-remap

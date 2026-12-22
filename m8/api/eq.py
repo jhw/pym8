@@ -297,7 +297,7 @@ class M8Eqs(M8FixedList):
 
     Index map (matching m8-file-parser's songs.rs):
     -   0-127   : instrument EQs (referenced by instrument.associated_eq and
-                  EQM/EQI FX; firmware pairs instrument N with EQ N)
+                  EQM/EQI FX; any instrument may use any of them)
     -   128-131 : 3 effect-section EQs + 1 global EQ
 
     `associated_eq >= 128` on an instrument means "no EQ assigned".
