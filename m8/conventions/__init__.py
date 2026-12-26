@@ -8,9 +8,13 @@ enforces it), so the library stays usable without buying into any of them.
 
 The conventions encoded here:
 
-- **0xFE is "nothing here, on purpose".** Chain FE is a deliberately silent
-  chain and phrase FE a rest. The numbering schemes never move or hand out
-  FE (`SILENT`), and song cells or chain steps holding FE keep it.
+- **Phrase FE is the blank phrase** (`SILENT`). The numbering schemes never
+  move or hand it out, and chain steps holding it keep it.
+- **Chains F0-FE are blank chains** (`blanks`): they hold only phrase FE,
+  and the second digit is the number of steps (F1 = 1, F8 = 8, FC = 12,
+  F0 = 16; 15 is impossible because FF is the empty marker). Pick the one
+  that matches the other chains in the song row. The schemes never hand
+  these slots to a track.
 - **Numbering** (`schemes`): chains and phrases are numbered per track in
   order of first use: 10/20/30 (`column_scheme`), 00/10/20
   (`column_scheme(base=0)`) or 00, 01, 02 (`compact_scheme`).
@@ -29,5 +33,8 @@ Tools: `python -m m8.conventions.analyse SONG.m8s` (read-only report) and
 `python -m m8.conventions.rationalise SRC.m8s OUT.m8s` (verified cleanup).
 """
 
-#: Reserved chain/phrase slot: never renumbered, never a destination.
+#: The blank phrase: never renumbered, never a destination.
 SILENT = 0xFE
+
+#: Chain slots reserved for blank chains: never a destination for other chains.
+BLANK_CHAINS = frozenset(range(0xF0, 0xFF))

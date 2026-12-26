@@ -14,6 +14,7 @@ from m8.api.modulator import M8AHDModulator, M8LFOModulator
 from m8.api.remapper import walk_song
 from m8.api.song import COL_COUNT, EMPTY_CHAIN
 from m8.conventions import SILENT
+from m8.conventions.blanks import is_reserved_blank
 from m8.conventions.schemes import song_usage
 
 SAMPLES_DIR = "Samples"          # a bundle's own sample folder, and the prefix of relative paths
@@ -46,8 +47,9 @@ def patches(project):
 
 
 def reachable(project):
-    """(chains, phrases) the song reaches, excluding the empty marker and SILENT."""
-    chains = {row[col] for row in project.song for col in range(COL_COUNT)} - {EMPTY_CHAIN, SILENT}
+    """(chains, phrases) the song reaches, excluding blank F chains and phrase FE."""
+    chains = {c for row in project.song for c in (row[col] for col in range(COL_COUNT))
+              if c != EMPTY_CHAIN and not is_reserved_blank(project, c)}
     phrases = {step.phrase for chain in chains for step in project.chains[chain]} - {EMPTY_PHRASE, SILENT}
     return chains, phrases
 

@@ -83,7 +83,7 @@ def analyse(project, bundle_dir=None):
         add(f"   col{col + 1} (track 0x{(col + 1) * 16:02X}): chains {_hex(cs)} phrases {_hex(ps)}")
 
     add("")
-    add("== PLAN: column_scheme(base=0x10) = 10/20/30 (first use per track, +0x80 overflow, FE never moved)")
+    add("== PLAN: column_scheme(base=0x10) = 10/20/30 (first use per track, +0x80 overflow, phrase FE and chains F0-FE reserved)")
     try:
         remap = column_scheme(project, base=0x10)
     except NoFreeSlotError as e:

@@ -13,7 +13,9 @@ changed since it was read.
 
 What it does, in order, always arrangement-preserving:
 
-1. clears orphan chains and phrases (content the song never reaches);
+1. clears orphan chains and phrases (content the song never reaches), and
+   points every blank chain on the song page at F0-FE by length (F1 = 1
+   step, F8 = 8, FC = 12, F0 = 16), moving any chain with content out of F0-FE;
 2. merges identical phrases / chains owned by the same track;
 3. rewrites sampler paths to the song's own `Samples/` (copying a sample in
    from `--card` when it lives elsewhere), and with `--fix-transpose`
@@ -27,7 +29,7 @@ What it does, in order, always arrangement-preserving:
 
 `--voices` first rearranges the song page: the list gives, for each new voice
 1-8, the old voice whose song column and mixer track volume move there
-(`1,2,3,7,5,6,4,8` swaps voices 4 and 7). Blanks, `FE` and patches move with
+(`1,2,3,7,5,6,4,8` swaps voices 4 and 7). Blanks, blank chains and patches move with
 their column; chain and phrase contents are untouched.
 
 An instrument with no EQ assigned gets its own EQ at the default values.
@@ -50,6 +52,8 @@ from m8.api.remapper import NoFreeSlotError, Remapping, renumber, walk_song
 from m8.api.song import COL_COUNT, EMPTY_CHAIN
 from m8.api.table import M8Table
 from m8.conventions import SILENT, layout
+from m8.conventions.blanks import (blank_problems, canonicalise_blanks, is_blank_chain,
+                                   is_reserved_blank, uneven_rows)
 from m8.conventions.schemes import column_scheme, normalise, song_usage
 
 EQ_GLOBAL_START = 128            # EQ slots 128-131 are not per-instrument: never touched
@@ -202,6 +206,13 @@ def rationalise(old, *, order=None, path_fixes=None, fix_transpose=False, base=0
     orphan_chains, orphan_phrases = clear_orphans(new)
     notes.append(f"orphan chains cleared: {[f'{c:02X}' for c in orphan_chains]}")
     notes.append(f"orphan phrases cleared: {[f'{p:02X}' for p in orphan_phrases]}")
+    try:
+        repointed = canonicalise_blanks(new)
+    except ValueError as e:
+        raise Refusal(str(e))
+    notes.append("blank chains renumbered by length: " + (" ".join(f"{a:02X}->{b:02X}" for a, b in sorted(repointed.items())) or "(none)"))
+    for row, lengths in uneven_rows(new):
+        notes.append(f"NOTE song row {row:02X} mixes chain lengths {lengths}")
     notes.append(f"duplicates merged: {[(k, f'{a:02X}', f'{b:02X}') for k, a, b in merge_duplicates(new)]}")
 
     pitches = layout.sampler_pitches(new)
@@ -279,6 +290,11 @@ def _identity(project, slot, default_eq_bytes):
             bytes(project.tables[slot].write()), eq)
 
 
+def _blank(project, chain):
+    """A chain that sounds like nothing: all blank phrases, or an empty F chain."""
+    return is_blank_chain(project, chain) or is_reserved_blank(project, chain)
+
+
 def _section(offset):
     name = "header"
     for key, start in sorted(OFFSETS.items(), key=lambda kv: kv[1]):
@@ -303,9 +319,10 @@ def verify(old, new, base=0x10, voices=None):
           f"reference problems: only FE/empty rests, not more than before ({len(refs)} vs {len(old.check_references())})")
     structure = [(r, c) for r in range(len(old.song)) for c in range(COL_COUNT)
                  if (old.song[r][perm[c]] == EMPTY_CHAIN) != (new.song[r][c] == EMPTY_CHAIN)
-                 or (old.song[r][perm[c]] == SILENT) != (new.song[r][c] == SILENT)]
+                 or (old.song[r][perm[c]] != EMPTY_CHAIN and new.song[r][c] != EMPTY_CHAIN
+                     and _blank(old, old.song[r][perm[c]]) != _blank(new, new.song[r][c]))]
     check(not structure and layout.patches(old) == layout.patches(new),
-          f"song page structure identical: blanks, FE and patch spans {structure[:4]}")
+          f"song page structure identical: blank cells, blank chains and patch spans {structure[:4]}")
     identity_key = identity_key_for(bytes(default_eq_of(old).write()))
     old_play = song_playback(old, instrument_key=identity_key)
     new_play = song_playback(new, instrument_key=identity_key)
@@ -313,9 +330,10 @@ def verify(old, new, base=0x10, voices=None):
     wrong = [cell for cell in new_play if moved.get(cell) != new_play[cell]]
     check(len(moved) == len(new_play) == len(old_play) and not wrong,
           f"resolved playback identical in all {len(old_play)} cells" + (f" (voices rearranged {perm})" if voices is not None and perm != list(range(COL_COUNT)) else "") + f" {wrong[:4]}")
-    check(bytes(old.chains[SILENT].write()) == bytes(new.chains[SILENT].write())
-          and bytes(old.phrases[SILENT].write()) == bytes(new.phrases[SILENT].write()),
-          "chain FE and phrase FE untouched")
+    check(bytes(old.phrases[SILENT].write()) == bytes(new.phrases[SILENT].write())
+          and new.phrases[SILENT].is_empty(), "phrase FE blank and untouched")
+    bad = blank_problems(new)
+    check(not bad, f"F chains on the song page are blank and numbered by length {[f'{c:02X}' for c in bad]}")
     _, _, orphan_chains, orphan_phrases = song_usage(new)
     check(not orphan_chains and not orphan_phrases, "no orphan chains or phrases")
     check(layout.duplicates(new) == ([], []), "no identical phrases or chains within a track")
