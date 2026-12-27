@@ -38,17 +38,15 @@ class TestMove(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.card = os.path.join(self.tmp.name, "card")
-        self.dest = os.path.join(self.tmp.name, "dest")
-        for base in (self.card, os.path.join(self.dest, "current")):
-            _write(os.path.join(base, "Songs/wol/sketches/FOO/FOO.m8s"), b"foo")
-            _write(os.path.join(base, "Songs/wol/sketches/FOO/Samples/f.wav"), b"wav")
+        _write(os.path.join(self.card, "Songs/wol/sketches/FOO/FOO.m8s"), b"foo")
+        _write(os.path.join(self.card, "Songs/wol/sketches/FOO/Samples/f.wav"), b"wav")
         os.makedirs(os.path.join(self.card, "Songs/wol/covers"))
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def move(self, *extra, names=("FOO",)):
-        return _run("move", "--card", self.card, "--dest", self.dest, "--from", "sketches", "--to", "covers", *extra, *names)
+        return _run("move", "--card", self.card, "--from", "sketches", "--to", "covers", *extra, *names)
 
     def test_dry_run_moves_nothing(self):
         code, out = self.move()
@@ -56,13 +54,12 @@ class TestMove(unittest.TestCase):
         self.assertIn("DRY RUN", out)
         self.assertTrue(os.path.isdir(os.path.join(self.card, "Songs/wol/sketches/FOO")))
 
-    def test_apply_moves_card_and_mirror(self):
+    def test_apply_moves_the_bundle(self):
         code, out = self.move("--apply")
         self.assertEqual(code, 0, out)
         self.assertIn("CHECKSUMS IDENTICAL", out)
-        for base in (self.card, os.path.join(self.dest, "current")):
-            self.assertEqual(_read(os.path.join(base, "Songs/wol/covers/FOO/FOO.m8s")), b"foo")
-            self.assertFalse(os.path.exists(os.path.join(base, "Songs/wol/sketches/FOO")))
+        self.assertEqual(_read(os.path.join(self.card, "Songs/wol/covers/FOO/FOO.m8s")), b"foo")
+        self.assertFalse(os.path.exists(os.path.join(self.card, "Songs/wol/sketches/FOO")))
 
     def test_name_in_another_category_is_refused(self):
         _write(os.path.join(self.card, "Songs/wol/mashups/foo/foo.m8s"))
@@ -77,7 +74,7 @@ class TestMove(unittest.TestCase):
         self.assertIn("missing source", out)
 
     def test_same_category_is_refused(self):
-        code, out = _run("move", "--card", self.card, "--dest", self.dest, "--from", "covers", "--to", "covers", "FOO")
+        code, out = _run("move", "--card", self.card, "--from", "covers", "--to", "covers", "FOO")
         self.assertEqual(code, 1)
 
 

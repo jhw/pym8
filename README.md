@@ -557,7 +557,6 @@ m8/
 demos/                    # Runnable scripts by category
 tests/                    # Mirrors m8/ layout — unittest
 tools/sync.py             # Unified push / clean / status for demos
-tools/backup.py           # Mirror + snapshot the card's own songs and packs
 tools/songs.py            # Move bundles between categories; bundle loose projects
 ```
 

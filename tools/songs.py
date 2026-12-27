@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """Card-layout maintenance for an M8 card laid out as Songs/wol/{covers,mashups,sketches}/NAME/.
 
-    songs.py move   --card CARD --dest BACKUP --from covers --to sketches NAME... [--apply]
+    songs.py move   --card CARD --from covers --to sketches NAME... [--apply]
     songs.py bundle --card CARD --root FOLDER [--only NAME ...] [--apply]
 
-move   moves song bundles between category folders on the card AND inside the backup mirror
-       (BACKUP/current/Songs/wol/...), so the next backup sees no removals. Refuses if a target
-       exists, a name exists in another category, or a source is missing. sha256s every file
-       before and after.
+move   moves song bundles between category folders on the card. Refuses if a target exists,
+       a name exists in another category, or a source is missing. sha256s every file before
+       and after.
 bundle turns loose projects (FOLDER/NAME.m8s, absolute sample paths) into bundles
        (FOLDER/NAME/NAME.m8s + Samples/ + Backup/NAME/ holding the byte-identical original).
        Projects with a missing sample or a file-name clash are skipped and reported.
@@ -180,7 +179,6 @@ def move(args):
         print("REFUSING: bad --from/--to")
         return 1
     card = os.path.join(args.card, *SONGS_SUBPATH)
-    mirror = os.path.join(args.dest, "current", *SONGS_SUBPATH)
     bad, plan_ = [], []
     for n in args.names:
         s, d = os.path.join(card, args.src, n), os.path.join(card, args.dst, n)
@@ -191,39 +189,29 @@ def move(args):
                 continue
             if n.lower() in _category(card, c):
                 bad.append("%s already exists in %s on card" % (n, c))
-            if n.lower() in _category(mirror, c):
-                bad.append("%s already exists in %s in mirror" % (n, c))
-        plan_.append((s, d, os.path.join(mirror, args.src, n), os.path.join(mirror, args.dst, n)))
+        plan_.append((s, d))
     if bad:
         for b in bad:
             print("REFUSING:", b)
         return 1
     before = {}
-    for s, d, ms, md in plan_:
+    for s, d in plan_:
         before[s] = tree_hashes(s)
-        print("PLAN card  : %s -> %s (%d files)" % (s, d, len(before[s])))
-        if os.path.isdir(ms):
-            before[ms] = tree_hashes(ms)
-            print("PLAN mirror: %s -> %s (%d files)" % (ms, md, len(before[ms])))
-        else:
-            print("NOTE no mirror copy at", ms)
+        print("PLAN: %s -> %s (%d files)" % (s, d, len(before[s])))
     if not args.apply:
         print("DRY RUN complete - nothing changed")
         return 0
     errs = 0
-    for s, d, ms, md in plan_:
-        for x, y in ((s, d), (ms, md)):
-            if not os.path.isdir(x):
-                continue
-            os.makedirs(os.path.dirname(y), exist_ok=True)
-            os.rename(x, y)
-            ok = tree_hashes(y) == before[x]
-            print(("OK   moved %s -> %s (checksums identical)" if ok else
-                   "FAIL moved %s -> %s (CHECKSUM MISMATCH)") % (x, y))
-            errs += not ok
-            if os.path.exists(x):
-                print("FAIL source still exists", x)
-                errs += 1
+    for x, y in plan_:
+        os.makedirs(os.path.dirname(y), exist_ok=True)
+        os.rename(x, y)
+        ok = tree_hashes(y) == before[x]
+        print(("OK   moved %s -> %s (checksums identical)" if ok else
+               "FAIL moved %s -> %s (CHECKSUM MISMATCH)") % (x, y))
+        errs += not ok
+        if os.path.exists(x):
+            print("FAIL source still exists", x)
+            errs += 1
     print("CHECKSUMS IDENTICAL" if not errs else "CHECKSUMS DIFFER")
     print("RESULT:", "SUCCESS" if not errs else "FAILED (%d errors)" % errs)
     return 1 if errs else 0
@@ -287,7 +275,6 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("move")
     m.add_argument("--card", required=True)
-    m.add_argument("--dest", required=True)
     m.add_argument("--from", dest="src", required=True)
     m.add_argument("--to", dest="dst", required=True)
     m.add_argument("--apply", action="store_true")
