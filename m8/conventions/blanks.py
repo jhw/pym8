@@ -1,5 +1,9 @@
 # m8/conventions/blanks.py
-"""Blank chains: chains F0-FE, numbered by length, holding only phrase FE."""
+"""Blank chains in F0-FE, numbered by length, holding only phrase FE.
+
+F1-FD give the length in the second digit; FE is the 16-step blank, because
+FF is the M8's empty marker.
+"""
 from m8.api.chain import EMPTY_PHRASE, M8Chain, M8ChainStep
 from m8.api.song import COL_COUNT, EMPTY_CHAIN
 from m8.conventions import BLANK_CHAINS, SILENT
@@ -22,10 +26,10 @@ def is_reserved_blank(project, chain):
 
 
 def blank_slot(length):
-    """The blank chain number for `length` steps: F1-FE, and F0 for 16."""
+    """The blank chain number for `length` steps: F1-FD, and FE for 16."""
     if length == 16:
-        return 0xF0
-    if not 1 <= length <= 14:
+        return 0xFE
+    if not 1 <= length <= 13:
         raise ValueError(f"there is no blank chain number for {length} steps")
     return 0xF0 + length
 
@@ -80,7 +84,7 @@ def canonicalise_blanks(project):
         if is_blank_chain(project, slot) and blank_slot(chain_length(project, slot)) != slot:
             project.chains[slot] = M8Chain()
     for new in set(moves.values()):
-        project.chains[new] = blank_chain(16 if new == 0xF0 else new - 0xF0)
+        project.chains[new] = blank_chain(16 if new == 0xFE else new - 0xF0)
     return {old: new for old, new in moves.items() if old != new}
 
 

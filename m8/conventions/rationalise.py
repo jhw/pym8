@@ -15,7 +15,7 @@ What it does, in order, always arrangement-preserving:
 
 1. clears orphan chains and phrases (content the song never reaches), and
    points every blank chain on the song page at F0-FE by length (F1 = 1
-   step, F8 = 8, FC = 12, F0 = 16), moving any chain with content out of F0-FE;
+   step, F8 = 8, FC = 12, FE = 16), moving any chain with content out of F0-FE;
 2. merges identical phrases / chains owned by the same track;
 3. rewrites sampler paths to the song's own `Samples/` (copying a sample in
    from `--card` when it lives elsewhere), and with `--fix-transpose`

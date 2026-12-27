@@ -10,11 +10,11 @@ The conventions encoded here:
 
 - **Phrase FE is the blank phrase** (`SILENT`). The numbering schemes never
   move or hand it out, and chain steps holding it keep it.
-- **Chains F0-FE are blank chains** (`blanks`): they hold only phrase FE,
-  and the second digit is the number of steps (F1 = 1, F8 = 8, FC = 12,
-  F0 = 16; 15 is impossible because FF is the empty marker). Pick the one
-  that matches the other chains in the song row. The schemes never hand
-  these slots to a track.
+- **Chains F0-FE are blank chains** (`blanks`): they hold only phrase FE.
+  For F1-FD the second digit is the number of steps (F1 = 1, F8 = 8,
+  FC = 12); FE is the exception, the 16-step blank, because FF is the empty
+  marker. Pick the one that matches the other chains in the song row. The
+  schemes never hand these slots to a track.
 - **Numbering** (`schemes`): chains and phrases are numbered per track in
   order of first use: 10/20/30 (`column_scheme`), 00/10/20
   (`column_scheme(base=0)`) or 00, 01, 02 (`compact_scheme`).
