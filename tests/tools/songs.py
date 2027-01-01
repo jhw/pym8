@@ -40,13 +40,13 @@ class TestMove(unittest.TestCase):
         self.card = os.path.join(self.tmp.name, "card")
         _write(os.path.join(self.card, "Songs/wol/sketches/FOO/FOO.m8s"), b"foo")
         _write(os.path.join(self.card, "Songs/wol/sketches/FOO/Samples/f.wav"), b"wav")
-        os.makedirs(os.path.join(self.card, "Songs/wol/covers"))
+        os.makedirs(os.path.join(self.card, "Songs/wol/arrangements"))
 
     def tearDown(self):
         self.tmp.cleanup()
 
     def move(self, *extra, names=("FOO",)):
-        return _run("move", "--card", self.card, "--from", "sketches", "--to", "covers", *extra, *names)
+        return _run("move", "--card", self.card, "--from", "sketches", "--to", "arrangements", *extra, *names)
 
     def test_dry_run_moves_nothing(self):
         code, out = self.move()
@@ -58,7 +58,7 @@ class TestMove(unittest.TestCase):
         code, out = self.move("--apply")
         self.assertEqual(code, 0, out)
         self.assertIn("CHECKSUMS IDENTICAL", out)
-        self.assertEqual(_read(os.path.join(self.card, "Songs/wol/covers/FOO/FOO.m8s")), b"foo")
+        self.assertEqual(_read(os.path.join(self.card, "Songs/wol/arrangements/FOO/FOO.m8s")), b"foo")
         self.assertFalse(os.path.exists(os.path.join(self.card, "Songs/wol/sketches/FOO")))
 
     def test_name_in_another_category_is_refused(self):
@@ -74,7 +74,7 @@ class TestMove(unittest.TestCase):
         self.assertIn("missing source", out)
 
     def test_same_category_is_refused(self):
-        code, out = _run("move", "--card", self.card, "--from", "covers", "--to", "covers", "FOO")
+        code, out = _run("move", "--card", self.card, "--from", "arrangements", "--to", "arrangements", "FOO")
         self.assertEqual(code, 1)
 
 

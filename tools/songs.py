@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Card-layout maintenance for an M8 card laid out as Songs/wol/{covers,mashups,sketches}/NAME/.
+"""Card-layout maintenance for an M8 card laid out as Songs/wol/{arrangements,mashups,sketches}/NAME/.
 
-    songs.py move   --card CARD --from covers --to sketches NAME... [--apply]
+    songs.py move   --card CARD --from arrangements --to sketches NAME... [--apply]
     songs.py bundle --card CARD --root FOLDER [--only NAME ...] [--apply]
 
 move   moves song bundles between category folders on the card. Refuses if a target exists,
@@ -23,7 +23,7 @@ import sys
 
 from m8.api.project import M8Project, INSTRUMENTS_OFFSET
 
-CATEGORIES = ("covers", "mashups", "sketches")
+CATEGORIES = ("arrangements", "mashups", "sketches")
 SONGS_SUBPATH = ("Songs", "wol")
 
 
